@@ -1,0 +1,52 @@
+.track-hud {
+  position: absolute;
+  inset: 0;
+  font-family: var(--title);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.track-speed {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.track-speed b {
+  font-size: 76px;
+  line-height: 0.8;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.track-speed span {
+  font-size: 22px;
+  color: var(--sodium);
+}
+.track-data {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  margin: 0;
+  padding: 12px 14px;
+  font: 500 13px/1.5 ui-monospace, monospace;
+  background: rgba(13, 17, 20, 0.66);
+  border-radius: 4px;
+}
+.track-pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  font-size: 72px;
+  font-weight: 700;
+  background: rgba(13, 17, 20, 0.55);
+}
+.track-pause[hidden] {
+  display: none;
+}
+.track-pause small {
+  font-size: 22px;
+  font-weight: 500;
+}

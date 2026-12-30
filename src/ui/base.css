@@ -1,0 +1,61 @@
+@import '@fontsource/barlow-condensed/latin-500.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow/latin-400.css';
+@import '@fontsource/barlow/latin-500.css';
+
+:root {
+  --ink: #0d1114;
+  --ink-2: #151b1f;
+  --ink-3: #1f272c;
+  --line: #34414a;
+  --paper: #f1ede2;
+  --muted: #a4afb4;
+  --sodium: #f09a3c;
+  --sodium-deep: #b9621a;
+  --cyan: #58c4cf;
+  --red: #f0483e;
+  --blue: #5b8cff;
+  --go: #3fae62;
+  --go-deep: #26834a;
+  --title: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --text: 'Barlow', 'Segoe UI', sans-serif;
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--text);
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}

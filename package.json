@@ -1,0 +1,32 @@
+{
+  "name": "cold-exit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cold Exit : jeu de conduite 3D. Vous êtes le chauffeur, la police apprend vos itinéraires.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:sim": "vitest run tests/sim",
+    "measure": "tsx tools/measure.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "earcut": "3.3.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/earcut": "3.2.4",
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "tsx": "4.23.18",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
