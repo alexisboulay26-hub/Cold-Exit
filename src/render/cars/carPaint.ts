@@ -1,7 +1,9 @@
 import type { CarDesign, LightShape } from '../../config/carShapes';
+import { DECAL_INK } from '../../config/looks';
 import { DEG, lerp } from '../../core/math';
 import { Rng } from '../../core/rng';
 import { SWATCHES, type CarBody, type Swatch } from './bodyGeometry';
+import { luma } from './dress';
 
 /** Matière : couleur, rugosité, métal, et part teintée par la couleur de la voiture. */
 interface Finish {
@@ -176,7 +178,7 @@ export function paintCar(body: CarBody, design: CarDesign, ppm: number, plate: s
   const s = design.shape;
   const p = new Painter(l.width, l.height, ppm);
   const rng = new Rng(`peinture-${b.dims.length}-${d.color}`);
-  const paint: Finish = { ...PAINT, m: d.metallic, r: d.wear > 0.3 ? 0.4 : 0.26 };
+  const paint: Finish = { ...PAINT, m: d.metallic, r: d.rough ?? (d.wear > 0.3 ? 0.4 : 0.26) };
   const accent: Finish = { c: hex(d.accent), r: 0.36, m: 0, p: 0 };
   const bumperFinish: Finish = d.bumper === 'body' ? paint : d.bumper === 'chrome' ? CHROME : PLASTIC;
 
@@ -297,6 +299,10 @@ interface SideMarks {
   R: number;
 }
 
+/** Numéro peint sur les portières et le capot. */
+const RACE_NUMBER = '7';
+const contrast = (color: number): Finish => ({ c: luma(color) > DECAL_INK.limit ? '#1b1d1f' : '#efeade', r: 0.34, m: 0, p: 0 });
+
 function drawLivery(p: Painter, b: CarBody['surface'], design: CarDesign, side: number, m: SideMarks): void {
   const d = design.details;
   const s = design.shape;
@@ -321,6 +327,21 @@ function drawLivery(p: Painter, b: CarBody['surface'], design: CarDesign, side: 
     p.use(accent).text('RS', m.sR - m.R - 0.2, 0.44, 0.12, side);
   } else if (d.livery === 'twoTone') {
     p.use(accent).rect(0, 0, b.half + 0.3, 0.5);
+  } else if (d.livery === 'checker') {
+    const a = m.sF + m.R + 0.06;
+    const e = m.sR - m.R - 0.05;
+    const n = Math.max(4, Math.round((e - a) / 0.13));
+    const w = (e - a) / n;
+    for (let i = 0; i < n; i++) p.use(accent).rect(a + i * w, 0.44 + (i % 2) * w, a + (i + 1) * w, 0.44 + ((i % 2) + 1) * w);
+  } else if (d.livery === 'bolt') {
+    const a = m.sF + m.R + 0.04;
+    const e = m.sR - m.R - 0.02;
+    const at = (k: number): number => lerp(a, e, k);
+    p.use(accent).poly([[at(0), 0.7], [at(0.56), 0.64], [at(0.47), 0.54], [at(1), 0.5], [at(0.36), 0.38], [at(0.45), 0.49], [at(0), 0.6]]);
+  } else if (d.livery === 'number') {
+    const c = (m.doorFront + m.doorMid) / 2;
+    p.use(accent).disc(c, 0.6, 0.23);
+    p.use(contrast(d.accent)).text(RACE_NUMBER, c, 0.59, 0.36, side);
   } else if (d.livery === 'delivery') {
     p.use(accent).poly([[m.doorMid + 0.1, 0.62], [b.half + 0.3, 0.62], [b.half + 0.3, 0.84], [m.doorMid + 0.3, 0.84]]);
     p.use({ c: '#f3efe2', r: 0.35, m: 0, p: 0 }).text('SEL & MER', m.sR - 0.35, 0.73, 0.16, side);
@@ -510,6 +531,20 @@ function drawTop(p: Painter, body: CarBody, design: CarDesign, paint: Finish, pl
     for (const y of [0.13, -0.13]) p.use(accent).rect(b.zRear - 0.1, y - 0.075, b.zFront + 0.1, y + 0.075);
   }
   if (d.livery === 'taxi') p.use(accent).rect(s.cowlZ, -W, s.cowlZ + 0.08, W);
+  if (d.livery === 'bands') for (const y of [0.26, -0.26]) p.use(accent).rect(b.zRear - 0.1, y - 0.14, b.zFront + 0.1, y + 0.14);
+  const hoodMid = lerp(s.cowlZ, nose, 0.55);
+  if (d.livery === 'checker') {
+    const w = 0.15;
+    for (let i = -4; i < 4; i++) p.use(accent).rect(hoodMid + (i & 1) * w, i * w, hoodMid + ((i & 1) + 1) * w, (i + 1) * w);
+  }
+  if (d.livery === 'bolt') {
+    const at = (k: number): number => lerp(s.cowlZ + 0.1, nose, k);
+    p.use(accent).poly([[at(1), 0.12], [at(0.45), 0.34], [at(0.52), 0.1], [at(0), 0.2], [at(0.6), -0.16], [at(0.53), 0.06], [at(1), -0.02]]);
+  }
+  if (d.livery === 'number') {
+    p.use(accent).disc(hoodMid, 0, 0.27);
+    p.use(contrast(d.accent)).text(RACE_NUMBER, hoodMid, 0, 0.42, -1, Math.PI / 2);
+  }
 
   // Capot : joints, puis grille d'auvent au pied du pare-brise.
   p.use(GAP).line([[nose, hoodW * 0.94], [s.cowlZ + 0.05, hoodW], [s.cowlZ + 0.05, -hoodW], [nose, -hoodW * 0.94]], 0.011);

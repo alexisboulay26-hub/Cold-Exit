@@ -40,6 +40,10 @@ export class PhysicsWorld {
   constructor() {
     this.world = new RAPIER.World({ x: 0, y: -PHYSICS.gravity, z: 0 });
     this.world.timestep = LOOP.step;
+    // Sans filtre demandé, Rapier appelle quand même JavaScript pour chaque obstacle que croise un rayon : on l'en dispense.
+    const colliders = this.world.colliders as unknown as { castClosure: (filter?: unknown) => unknown };
+    const wrap = colliders.castClosure.bind(colliders);
+    colliders.castClosure = (filter) => (filter ? wrap(filter) : undefined);
   }
 
   // --- décor fixe -----------------------------------------------------------

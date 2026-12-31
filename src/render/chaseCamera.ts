@@ -63,7 +63,7 @@ export class ChaseCamera {
 
     // Cap suivi : celui de la voiture, tiré vers la direction réelle quand elle glisse.
     let heading = t.yaw;
-    if (planar > 3 && t.speed > 0) heading += clamp(wrapAngle(Math.atan2(t.vx, t.vz) - t.yaw), -1.1, 1.1) * C.driftShare;
+    if (planar > C.driftFrom && t.speed > 0) heading += clamp(wrapAngle(Math.atan2(t.vx, t.vz) - t.yaw), -C.driftMax, C.driftMax) * C.driftShare;
 
     if (!this.started) {
       this.started = true;
@@ -75,13 +75,13 @@ export class ChaseCamera {
       this.trauma = 0;
       this.fov = lerp(C.fovSlow, C.fovFast, fast);
     }
-    const rate = lerp(C.yawRateSlow, C.yawRate, smoothstep(0, 9, planar));
+    const rate = lerp(C.yawRateSlow, C.yawRate, smoothstep(0, C.yawRateAt, planar));
     this.yaw += wrapAngle(heading - this.yaw) * (1 - Math.exp(-rate * dt));
     this.y = damp(this.y, t.y, C.heightRate, dt);
-    this.pitch = damp(this.pitch, clamp(t.pitch, -0.35, 0.35), C.pitchRate, dt);
+    this.pitch = damp(this.pitch, clamp(t.pitch, -C.pitchMax, C.pitchMax), C.pitchRate, dt);
     this.surge = damp(this.surge, clamp(t.accelLong * C.surge, -C.surgeMax, C.surgeMax), C.surgeRate, dt);
     this.fov = damp(this.fov, lerp(C.fovSlow, C.fovFast, fast), C.fovRate, dt);
-    this.side = damp(this.side, clamp(t.yawRate * C.turnLook, -C.turnLookMax * DEG, C.turnLookMax * DEG), 4, dt);
+    this.side = damp(this.side, clamp(t.yawRate * C.turnLook, -C.turnLookMax * DEG, C.turnLookMax * DEG), C.turnLookRate, dt);
 
     const back = this.lookBack ? Math.PI : 0;
     const camYaw = this.yaw + back;

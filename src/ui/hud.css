@@ -1,0 +1,527 @@
+/* Affichage de conduite. L'unité de base (1em) suit la taille de l'écran : voir ui/scale.ts. */
+.hud {
+  position: absolute;
+  inset: 0;
+  padding: calc(1em + var(--safe-t)) calc(1.15em + var(--safe-r)) calc(1em + var(--safe-b)) calc(1.15em + var(--safe-l));
+  font-family: var(--title);
+  color: var(--paper);
+  pointer-events: none;
+}
+.hud[hidden] {
+  display: none;
+}
+.icon {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+  display: block;
+}
+
+/* --- statut et alerte ------------------------------------------------------ */
+.hud-top {
+  position: absolute;
+  top: calc(0.9em + var(--safe-t));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+.status,
+.level {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  min-height: 2.9em;
+  padding: 0.3em 0.85em 0.35em 0.7em;
+  background: rgba(13, 17, 20, 0.82);
+  border-radius: 0.2em;
+  overflow: hidden;
+}
+.status[data-mode='idle'] {
+  display: none;
+}
+.status-icon {
+  font-size: 1.15em;
+}
+.status-words {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.02;
+}
+.status-words b {
+  font-size: 1.5em;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+.status-words small {
+  font: 500 max(0.82em, 11px) / 1.2 var(--text);
+  color: inherit;
+  opacity: 0.86;
+}
+.status-words small:empty {
+  display: none;
+}
+.status-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.24em;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.status[data-mode='pursuit'] {
+  background: #c9281e;
+  color: #fff;
+}
+.status[data-mode='search'] {
+  color: #ffc368;
+  box-shadow: inset 0 0 0 0.12em #f3b04c;
+}
+.status[data-mode='lost'] {
+  color: #a6f0f3;
+  box-shadow: inset 0 0 0 0.12em #58c4cf;
+}
+.level {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.18em;
+  padding-inline: 0.7em;
+}
+.level b {
+  font-size: max(0.86em, 11px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.level-bars {
+  display: flex;
+  gap: 0.22em;
+}
+.level-bars i {
+  width: 1.05em;
+  height: 0.95em;
+  clip-path: polygon(0 0, 62% 0, 100% 50%, 62% 100%, 0 100%, 38% 50%);
+  background: #46525a;
+}
+.level[data-level='1'] .level-bars i:nth-child(-n + 1),
+.level[data-level='2'] .level-bars i:nth-child(-n + 2),
+.level[data-level='3'] .level-bars i {
+  background: var(--sodium);
+}
+.level[data-level='3'] .level-bars i {
+  background: var(--red);
+}
+
+/* --- mini-carte -------------------------------------------------------------- */
+.map-box {
+  position: absolute;
+  left: calc(1.1em + var(--safe-l));
+  bottom: calc(1.1em + var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+  width: 11.4em;
+}
+.minimap {
+  width: 11.4em;
+  height: 11.4em;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.18em rgba(13, 17, 20, 0.9), 0 0 0 0.3em rgba(241, 237, 226, 0.4);
+  display: block;
+}
+.map-distance {
+  padding: 0.05em 0.6em 0.12em;
+  font-size: 1em;
+  font-weight: 600;
+  background: rgba(13, 17, 20, 0.82);
+  border-radius: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- tableau de bord ----------------------------------------------------------- */
+.dash {
+  position: absolute;
+  right: calc(1.3em + var(--safe-r));
+  bottom: calc(1.1em + var(--safe-b));
+  display: flex;
+  align-items: flex-end;
+  gap: 0.85em;
+}
+.readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.speed {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  text-shadow: 0 0.06em 0.3em rgba(0, 0, 0, 0.75);
+}
+.speed b {
+  font-size: 5em;
+  line-height: 0.82;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.speed span {
+  font-size: 1.25em;
+  font-weight: 600;
+  color: var(--sodium);
+}
+.engine {
+  margin-bottom: 0.45em;
+  padding: 0.05em 0.55em 0.12em;
+  font-size: 1em;
+  font-weight: 600;
+  background: rgba(13, 17, 20, 0.82);
+  border-radius: 0.2em;
+  color: #ffc368;
+}
+.engine:empty {
+  display: none;
+}
+.engine[data-bad='1'] {
+  background: #c9281e;
+  color: #fff;
+}
+.car-state-box {
+  padding: 0.35em;
+  background: rgba(13, 17, 20, 0.66);
+  border-radius: 0.3em;
+}
+.car-state {
+  display: block;
+  width: 2.7em;
+  height: 4.93em;
+}
+.car-state .zone {
+  fill: rgba(241, 237, 226, 0.12);
+  stroke: var(--paper);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.car-state .zone[data-level='1'] {
+  fill: var(--wear-1);
+}
+.car-state .zone[data-level='2'] {
+  fill: var(--wear-2);
+}
+.car-state .zone[data-level='3'] {
+  fill: #e23a2f;
+}
+.car-state .cabin {
+  fill: rgba(241, 237, 226, 0.22);
+}
+.car-state .tires rect {
+  fill: var(--paper);
+}
+.car-state .tires rect[data-flat='1'] {
+  fill: none;
+  stroke: #ff6a5c;
+  stroke-width: 2;
+  stroke-dasharray: 2.4 1.6;
+}
+
+/* --- jauge d'arrestation ----------------------------------------------------- */
+.arrest {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 17em;
+  margin-left: -8.5em;
+  padding: 0.35em 0.7em 0.6em;
+  background: rgba(13, 17, 20, 0.86);
+  border-radius: 0.25em;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.arrest[data-on='1'] {
+  opacity: 1;
+}
+.arrest span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  margin-bottom: 0.3em;
+}
+.arrest b {
+  font-size: 1.15em;
+  letter-spacing: 0.08em;
+}
+.arrest-track {
+  display: block;
+  height: 0.72em;
+  background: #3b464d;
+  border-radius: 0.1em;
+  overflow: hidden;
+}
+.arrest-track i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(115deg, #ff5b4d 0 0.6em, #e0352a 0.6em 1.2em);
+  transform-origin: left;
+}
+
+/* --- radio, annonces ----------------------------------------------------------- */
+.radio {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1.3em + var(--safe-b));
+  transform: translate(-50%, 0.4em);
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  max-width: min(34em, 46vw);
+  padding: 0.42em 0.85em 0.48em 0.6em;
+  font: 500 1.02em/1.28 var(--text);
+  background: rgba(13, 17, 20, 0.8);
+  border-left: 0.2em solid var(--cyan);
+  border-radius: 0.15em;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.radio[data-on='1'] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.radio .icon {
+  color: var(--cyan);
+}
+.notice {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  max-width: 80vw;
+  transform: translate(-50%, -0.3em);
+  padding: 0.15em 0.7em 0.22em;
+  font-size: 1.75em;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  background: rgba(13, 17, 20, 0.84);
+  border-radius: 0.15em;
+  opacity: 0;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.notice[data-on='1'] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.notice[data-tone='good'] {
+  color: #a6f0f3;
+}
+.notice[data-tone='bad'] {
+  color: #ffb1a8;
+}
+
+/* --- aides de la première fuite --------------------------------------------------- */
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 16%;
+  max-width: 80vw;
+  transform: translate(-50%, 0);
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.34em 0.9em 0.42em 0.7em;
+  font-size: 1.75em;
+  line-height: 1.1;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 0.18em;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.hint[data-on='1'] {
+  opacity: 1;
+}
+.hint b {
+  font-weight: 700;
+}
+.hint-icon {
+  width: 1.3em;
+  height: 1.3em;
+}
+.keycaps {
+  display: flex;
+  gap: 0.3em;
+}
+.keycap {
+  display: grid;
+  place-items: center;
+  min-width: 1.55em;
+  height: 1.5em;
+  padding: 0 0.45em 0.06em;
+  font: 700 1em/1 var(--title);
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 0.22em;
+  box-shadow: 0 0.14em 0 #8b8779;
+}
+/* La toute première aide : une grande flèche vers l'avant, au-dessus de la voiture. */
+.hint[data-id='throttle'] {
+  top: 20%;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0;
+  color: var(--paper);
+  background: none;
+  filter: drop-shadow(0 0.08em 0.3em rgba(0, 0, 0, 0.75));
+}
+.hint[data-id='throttle'] .hint-icon {
+  width: 4.2em;
+  height: 4.2em;
+  color: var(--go);
+  stroke: var(--ink);
+  stroke-width: 0.9;
+  animation: onward 0.62s ease-in-out infinite alternate;
+}
+.hint[data-id='throttle'] .keycap {
+  color: var(--ink);
+  background: var(--paper);
+}
+.hint[data-id='throttle'] b {
+  padding: 0.06em 0.6em 0.14em;
+  background: rgba(13, 17, 20, 0.84);
+  border-radius: 0.15em;
+}
+@keyframes onward {
+  from {
+    transform: translateY(0.35em);
+  }
+  to {
+    transform: translateY(-0.2em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint .hint-icon {
+    animation: none !important;
+  }
+}
+/* Une seule aide à la fois : celle-ci remplace le conseil du statut et le signal du départ. */
+.hud[data-guided='1'] .cue-dial,
+.hud[data-hint='1'] .cue,
+.hud[data-hint='1'] .status-words small {
+  display: none;
+}
+
+/* --- départ ---------------------------------------------------------------------- */
+.cue {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Le cercle le plus grand déborde du cadran : le texte reste hors de sa portée. */
+  gap: 3.4em;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.cue[data-on='1'] {
+  opacity: 1;
+}
+.cue-dial {
+  position: relative;
+  width: 3.6em;
+  height: 3.6em;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.cue[data-near='1'] .cue-dial {
+  opacity: 1;
+}
+.cue-dial i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.cue-target {
+  border: 0.32em solid var(--paper);
+}
+.cue-ring {
+  border: 0.22em solid var(--sodium);
+}
+.cue b {
+  padding: 0.1em 0.7em 0.18em;
+  font-size: 1.5em;
+  font-weight: 600;
+  background: rgba(13, 17, 20, 0.8);
+  border-radius: 0.15em;
+  white-space: nowrap;
+}
+
+/* Commandes tactiles : les coins du bas servent à conduire, les informations montent. */
+.touch .map-box {
+  bottom: auto;
+  top: calc(0.8em + var(--safe-t));
+  width: 9em;
+}
+.touch .minimap {
+  width: 9em;
+  height: 9em;
+}
+.touch .dash {
+  bottom: auto;
+  top: calc(1.2em + var(--safe-t));
+  right: calc(max(48px, 4.4em) + 2.1em + var(--safe-r));
+}
+.touch .dash::before {
+  content: '';
+  position: absolute;
+  inset: -0.4em -0.55em -0.35em;
+  z-index: -1;
+  background: rgb(12 16 19 / 0.5);
+  border-radius: 0.3em;
+}
+.touch .speed b {
+  font-size: 3.7em;
+}
+/* Entre le volant et le bouton des phares. */
+.touch .radio {
+  left: 43.5%;
+  bottom: calc(0.7em + var(--safe-b));
+  max-width: 39vw;
+}
+/* Écran très bas : l'aide passe entre la carte et le compteur. */
+@media (max-height: 350px) {
+  .touch .hint:not([data-id='throttle']) {
+    left: 47%;
+    max-width: 42vw;
+    font-size: 1.45em;
+  }
+}
+
+/* --- compteur de fluidité : sous le plan, sans jamais l'élargir ------------------ */
+.meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0.2em 0.4em 0.3em;
+  text-align: center;
+  background: rgba(13, 17, 20, 0.82);
+  border-radius: 0.2em;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.meter[hidden] {
+  display: none;
+}
+.meter b {
+  font: 700 1.25em / 1.1 var(--title);
+}
+.meter small {
+  font: 500 max(0.75em, 10px) / 1.25 var(--text);
+  color: var(--muted);
+}

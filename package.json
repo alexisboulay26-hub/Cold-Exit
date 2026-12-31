@@ -7,10 +7,19 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "build": "npm run build:local",
+    "build:local": "tsc --noEmit && vite build",
+    "build:poki": "tsc --noEmit && vite build --mode poki",
+    "build:crazygames": "tsc --noEmit && vite build --mode crazygames",
+    "build:single": "tsc --noEmit && tsx tools/single.mts",
+    "preview": "vite preview --outDir dist/local",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:sim": "vitest run tests/sim",
-    "measure": "tsx tools/measure.ts"
+    "test:e2e": "playwright test",
+    "measure": "tsx tools/measure.ts",
+    "weight": "tsx tools/weight.mts",
+    "covers": "tsx tools/covers.mts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

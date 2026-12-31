@@ -7,7 +7,9 @@ Choix faits quand le cahier des charges laissait une liberté. Le plus simple d'
 - **Dossier `cold-exit/`.** La racine du dépôt sert déjà un autre jeu (« Last Lap »), avec son propre
   `index.html`, publié par GitHub Pages. Cold Exit vit dans un sous-dossier autonome. Aucun fichier
   existant n'a été modifié ni supprimé.
-- **Rien n'est poussé en ligne.** Les commits restent locaux, comme demandé.
+- **En ligne : le code et le jeu, à chaque mise à jour.** Le code est dans la branche `main` du dépôt GitHub
+  « Cold-Exit », et le jeu construit (`dist/local`) dans sa branche `gh-pages`, que GitHub Pages sert à l'adresse
+  https://alexisboulay26-hub.github.io/Cold-Exit/ (majuscules comprises).
 - **`@playwright/test` figé en 1.63.0** (la 1.66.1 existe) : c'est la version qui correspond au Chromium
   déjà installé sur la machine de développement. Toutes les autres dépendances sont à la dernière
   version stable du 29/12/2026.
@@ -27,3 +29,275 @@ Choix faits quand le cahier des charges laissait une liberté. Le plus simple d'
   utilise simplement le mode par défaut.
 - **Piste d'essai** : `npm run dev`, puis `http://localhost:5173/?piste`. Options d'adresse :
   `voiture=marlo|pico|bastion|vesper`, `heure=day|dusk|night`, `pluie`. Elle n'est pas livrée.
+
+## Phase 2 : première fuite
+
+### Police
+
+- **Alarme = « RECHERCHÉ ».** Quand l'équipe monte, la police connaît le lieu du braquage, pas la voiture.
+  Une zone de recherche s'ouvre sur la cible. Un témoin appelle après 2,8 s s'il voit encore la voiture ;
+  des riverains signalent ensuite une voiture qui file à plus de 54 km/h, toutes les 7 s au plus et pendant
+  75 s au plus. Chaque appel envoie une patrouille sur place.
+- **La première recherche dure au moins 40 s** : sans cela, il suffisait d'attendre au coin de la rue.
+- **Le cône de 120° suit le regard.** Le policier tourne la tête (50° au plus) vers le dernier contact ou aux
+  carrefours. La largeur du cône ne change jamais.
+- **1,4 s de grâce** avant de passer de « REPÉRÉ » à « RECHERCHÉ », comptées dans les 12 s demandées.
+- **Le poursuivant garde son élan** 6,5 s sur le trajet le plus probable après avoir perdu la voiture de vue.
+- **Un choc violent s'entend** jusqu'à 65 m. Un choc de 8 000 N·s ou plus contre une voiture de police
+  compte comme violent et fait monter l'alerte.
+- **Après « DISPARU »**, une patrouille peut repérer la voiture de nouveau : rester discret garde un sens.
+- **Barrage préparé 5 s avant d'être posé** : c'est ce délai que l'atout Scanner révèle. La herse ne crève
+  que les pneus du joueur, sinon la police se piégerait elle-même.
+- **Apparitions contrôlées sur 5 points**, depuis le siège et depuis la caméra, en plus des 120 m.
+- **Gyrophares : 2 éclats par seconde au plus**, bien sous le seuil gênant.
+
+### Fuite
+
+- **Arrivée devant la porte** de la planque, à moins de 32 km/h, sans poursuite. La voiture rentre ensuite
+  toute seule et le rideau se ferme. La planque refuse aussi le joueur tant que la zone de recherche la couvre.
+- **Itinéraire conseillé en pointillés** sur la mini-carte, seulement quand la police ne voit pas le joueur :
+  en poursuite, choisir son chemin fait partie du jeu.
+- **Caméra un peu plus haute** qu'en phase 1, pour lire la chaussée par-dessus le toit.
+- **Le trajet du résultat double la couleur par un motif** : trait plein (libre), tirets (recherché),
+  points (repéré).
+
+### Ville et rendu
+
+- **Port-Salin est dessiné à la main** (environ 25 km de rues, 185 carrefours) : on peut l'apprendre. La graine ne
+  sert qu'aux façades et au mobilier.
+- **Trois niveaux de détail et ombres simplifiées.** Les ombres sont dessinées par des formes dédiées, moins
+  coûteuses ; les petits objets n'en portent que près du joueur.
+- **Reflets séparés** pour les voitures et pour la chaussée mouillée, afin d'éviter des taches colorées.
+- **Outils de capture autonomes** : chacun ouvre son serveur et son navigateur, puis les ferme.
+
+## Phase 3 : boucle complète
+
+### Contrats et préparation
+
+- **Première partie sans menu** : le jeu ouvre directement au volant tant que le premier contrat n'est pas
+  réussi. Ensuite, il ouvre au garage. Échouer ne fait jamais avancer ni reculer l'histoire.
+- **Un contrat écrit, deux générés** : à partir du deuxième contrat, la liste propose le prochain contrat écrit
+  et deux contrats générés, plus petits. Après le sixième, les trois sont générés, difficulté plafonnée.
+- **Trois postes d'attente, trois compromis** : devant la porte, attente courte mais un témoin voit la voiture ;
+  au coin, attente moyenne ; à l'écart, attente longue, mais l'alarme sonne avant que l'équipe arrive.
+- **Une planque utilisée deux fois de suite est surveillée** au contrat suivant : une voiture attend devant et la
+  préparation l'affiche.
+- **La mémoire affichée est la vraie** : la carte de chaleur, les barrages et le bilan lisent les mêmes valeurs.
+  Rouler exprès dans une rue la fait donc surveiller à la place d'une autre.
+
+### Atouts
+
+- **Portail ouvert** : sept passages privés existent, et chaque planque a le sien, celui qui raccourcit le plus sa
+  fuite. Le portail se referme derrière le joueur, jamais sur lui.
+- **Voiture relais** : huit cachettes en ville ; la préparation propose les trois plus proches du lieu du contrat.
+  L'échange exige d'être presque arrêté et hors de vue depuis 2 s.
+- **Déblocage progressif** : Scanner et Portail ouvert dès la première préparation, puis un nouvel atout après
+  chacune des trois réussites suivantes.
+
+### Économie et voitures
+
+- **Un choc ne coûte jamais plus qu'il ne rapporte** : la réparation est plafonnée au quart du dernier gain, et une
+  voiture trop abîmée repart toujours avec un minimum de puissance.
+- **Les bonus s'additionnent** sur le gain de base ; les objectifs des contrats générés s'y ajoutent.
+- **Le premier achat de voiture tombe après 3 à 5 contrats réussis**, vérifié par des carrières simulées.
+- **Adhérence minimale à très basse vitesse sur l'herbe** : sans elle, une voiture arrêtée dans un pré en pente ne
+  repartait plus. L'effet disparaît à 47 km/h.
+
+### Sauvegarde
+
+- **Une seule clé, un numéro de version.** Chaque valeur lue est vérifiée une par une : une valeur absurde est
+  remplacée par la valeur de départ, le reste est gardé. Un texte illisible donne une partie neuve, avec un message.
+- **Le résultat est enregistré avant la scène de fin** : fermer l'onglet pendant l'arrivée ne fait rien perdre.
+
+## Phase 4 : qualité
+
+### Rue vivante
+
+- **Jusqu'à 25 voitures et 34 passants, seulement autour du joueur** : ils entrent et sortent hors de vue. Un téléphone
+  en simule 12 et 14. La nuit et la pluie vident un peu les trottoirs.
+- **Les passants ne sont jamais touchés** : ils voient venir la voiture, plongent sur le côté et se relèvent en moins
+  d'une seconde et demie. Leur corps n'existe pas pour la physique, donc aucun choc ne peut arriver.
+- **La circulation s'écarte des unités et des barrages** : une voiture de police n'apparaît jamais dans une autre.
+
+- **Les équipages se lassent** : après 2 min 30 de poursuite cumulée, la police perd peu à peu jusqu'à 40 % de son
+  adresse. Sans cela, certaines fuites simulées duraient plus de 8 minutes, bien trop pour une partie courte.
+- **Pas de coup de pare-chocs sous 32 km/h** : la police encercle une voiture lente. Sinon les coups répétés
+  poussaient sans fin une voiture au moteur mort, qui doit s'arrêter après 20 secondes.
+
+### Image
+
+- **Tôle froissée par le shader** : chaque choc ajoute un creux dans une petite texture, partagé par toutes les
+  voitures. Réparer efface la ligne ; rien n'est recalculé sur la carrosserie.
+- **Crépuscule moins orange** : la première version noyait les façades dans une seule teinte ; le ciel reste bleu.
+- **Ombres simplifiées** : les passants ont une silhouette d'ombre sept fois plus légère que leur modèle.
+- **Lanternes seulement sur un mur** ; au bord d'une place sans façade, c'est un lampadaire.
+
+### Son
+
+- **Tout est calculé par le jeu** : aucun fichier audio. Si le navigateur refuse le son, le jeu
+  continue en silence, sans message.
+- **Trois couches de musique** se superposent selon la tension : rouler, être cherché, être poursuivi.
+
+### Commandes et écrans
+
+- **Le jeu suit le dernier appareil utilisé** : toucher l'écran, une touche ou la manette change les aides affichées.
+- **Volant tactile par défaut**, flèches en option. Toutes les zones tactiles font au moins 48 pixels.
+- **Fenêtre plus haute que large** : la partie se met en pause et demande de tourner l'appareil.
+- **Qualité automatique** : résolution, ombres, particules, distance, trafic baissent dans cet ordre. Le changement de
+  niveau attend la fin d'une fuite, car il ferait sauter l'image. La physique ne change jamais.
+- **Textes allongés de 40 % vérifiés par un test** sur tous les écrans, de 640×360 à 1920×1080, dans les deux langues.
+
+## Phase 5 : publication
+
+### Portails
+
+- **Le jeu ne parle jamais directement à un SDK.** Il dit ce qui se passe (« le joueur conduit », « il s'arrête ») à
+  une machine à états, qui en tire des événements jamais doublés, jamais envoyés pendant une vidéo, et rattrape son
+  retard si le portail répond tard.
+- **Le démarrage n'attend pas le portail plus de 4 secondes.** Un SDK bloqué échoue tout de suite, donc sans attente.
+- **`gameplayStart` part au premier appui sur une commande de conduite**, y compris après une pause.
+- **Changement d'onglet** : Poki reçoit `gameplayStop` tout de suite. CrazyGames demande de ne rien envoyer dans ce
+  cas ; il le reçoit quand le joueur revient et voit l'écran de pause.
+- **Sauvegarde CrazyGames** : module `data` du portail, avec une copie dans le navigateur pour les jours où le SDK est
+  bloqué. Si le module n'a pas été choisi à l'envoi, le jeu garde le stockage du navigateur.
+
+### Publicité
+
+- **Seulement entre deux fuites**, sur « En place » et « Recommencer ». Pas à la reprise d'une pause, alors que Poki le
+  permet : la fuite est en cours, le cahier des charges l'interdit.
+- **Aucune publicité avant le premier contrat réussi**, aucune juste après une vidéo choisie par le joueur.
+- **Vidéo facultative** : doubler le gain après une réussite, ou réparer la voiture après un échec si elle est bien
+  abîmée. Proposée à partir du deuxième contrat réussi, puis absente pendant deux résultats après avoir servi :
+  CrazyGames demande qu'elle reste rare, et le cahier des charges interdit toute minuterie.
+- **CrazyGames ne montre le bouton qu'après une première publicité acceptée** : pendant le lancement « Basic », les
+  publicités sont coupées et un bouton sans effet serait refusé.
+- **Une vidéo qui ne démarre pas** rend la main au bout de 8 secondes. Si elle arrive quand même plus tard, le jeu se
+  met en pause, et la récompense est versée si elle va au bout.
+- **Le build autonome n'a ni publicité, ni bouton vidéo.**
+
+### Solidité
+
+- **Affichage 3D perdu** (carte graphique saturée, veille) : le jeu se met en pause, prévient, puis reprend quand le
+  navigateur rend l'affichage. Au-delà de 4 secondes, il propose de relancer ; la progression est déjà enregistrée.
+- **Textes d'au moins 11 pixels** dès 800×450, demandé par CrazyGames et vérifié par un test.
+- **Enseignes à fond clair** moins lumineuses la nuit : leur texte disparaissait dans l'éclat.
+- **Un fichier `licences.txt` accompagne chaque build** : les licences des polices et des bibliothèques l'exigent.
+
+### Poids
+
+- 2,1 Mo compressés au premier chargement, pour un objectif de 6 Mo : pas de découpage en plusieurs téléchargements,
+  qui n'aurait fait qu'ajouter une attente. Tout est chargé avant de jouer.
+
+## Relecture finale
+
+Défauts trouvés en simulant 100 fuites, puis corrigés.
+
+- **L'alerte retombe d'un niveau quand la police est semée**, et les voitures en trop rentrent hors de vue. Le cahier
+  des charges ne dit rien de ce moment. Avant, un joueur retrouvé près de sa planque reprenait six voitures d'un coup.
+- **Un moteur mort freine la voiture** : elle s'arrêtait à peine en roue libre, parfois après plus d'une minute.
+- **On peut pousser une voiture civile accidentée** : en travers d'une ruelle, elle faisait un mur. Ses roues tournent
+  un peu, et l'antipatinage laisse forcer une voiture qui n'avance plus.
+- **Les gyrophares n'inondent plus la rue de rouge** : sur sol mouillé, une lumière placée derrière la caméra se
+  reflétait devant elle. Leur lumière est aussi plus faible, surtout quand plusieurs voitures sont proches.
+- **À l'arrivée, la caméra reste au-dessus de la chaussée** : dans le vieux quartier, le store d'une boutique barrait
+  l'image. Les neuf planques ont été vérifiées.
+- **Tous les réglages de la police, du trafic et des contrats sont dans `src/config/`.** Restent dans le code les
+  marges de géométrie (épaisseurs, arrondis, tolérances), qui ne changent pas la façon de jouer.
+
+## Fluidité et son, deuxième passe
+
+### Fluidité
+
+- **Budget de pixels plutôt que simple division** : chaque niveau de qualité a un nombre maximal de millions de pixels.
+  Un écran 4K ou un téléphone très dense ne coûte donc pas plus cher qu'un écran ordinaire.
+- **Essai de la machine pendant le chargement** : quelques images sont mesurées avant de choisir le niveau
+  automatique. Une machine faible ne commence plus par une fuite saccadée.
+- **Tout est préparé avant de jouer** : programmes graphiques, textures et voitures passent une fois à l'écran pendant
+  le chargement. Les bâtiments, eux, suivent le joueur (voir « Fond blanc sur téléphone »).
+- **Paliers de secours** : si le niveau bas ne suffit pas, les ombres portées s'éteignent, puis l'image perd en
+  finesse par étapes. Un plancher de 110 000 pixels garde la route lisible.
+- **La qualité ne monte que si la marge est réelle** : un écran bloqué à 30 images par seconde est reconnu, et une
+  hausse ratée est annulée d'un seul cran.
+- **La simulation reste à 60 pas par seconde** sur toutes les machines : 50 fuites rejouées sont identiques à avant.
+- **Option « Images par seconde »**, coupée par défaut : elle affiche la cadence réelle sur l'appareil du joueur.
+- **Écrans de 320 pixels de haut** : la barre d'adresse d'un téléphone couché mange souvent la hauteur. Tous les menus
+  tiennent maintenant dans 568×320, et un test le vérifie.
+
+### Son
+
+- **Les sons sont calculés dans un fil séparé** dès le début du chargement. Avant, ils bloquaient l'affichage
+  plusieurs secondes au premier geste, et le son hachait en même temps que l'image. Si le navigateur refuse ce fil,
+  le calcul se fait par petits morceaux dans le jeu.
+- **Réserve audio plus large** (45 ms sur ordinateur, 85 ms sur écran tactile) : une image en retard ne coupe plus le
+  son. Le retard reste trop court pour gêner la conduite.
+- **Le moteur est refait** : bruits d'échappement successifs, résonances du tuyau, six régimes par voiture, boucles qui
+  tournent ensemble. Il n'y a plus de trou au changement de régime ni de vibration quand deux boucles se croisent.
+- **Sirènes plus rondes et moins nombreuses** : trois au plus (deux sur écran tactile), les plus lointaines en retrait.
+  Elles couvraient tout le reste, dans la zone la plus fatigante pour l'oreille.
+- **Musique plus longue** : 16 mesures pour la couche calme, 8 pour les deux autres, avec salle et écho.
+- **Chaque son court entre et sort en fondu**, douze au plus en même temps. Le klaxon était coupé net.
+
+## Grande mise à jour : carte, physique, progression, commandes
+
+### Carte
+
+- **Trois quartiers autour de la vieille ville** : le Faubourg Nord, le Val et Les Hauts. Ils ajoutent dix cibles et
+  neuf planques. Ils restent fermés par des barrières visibles jusqu'au niveau 3, 6 et 10, écrit sur le plan.
+- **Moins de répétition** : les planques d'un contrat généré sont tirées parmi toutes celles qui sont accessibles, et les
+  quatre derniers lieux joués ne reviennent pas tout de suite. Les six contrats écrits gardent leurs planques.
+- **« Portail ouvert » est grisé** quand le passage privé allongerait le trajet de plus de 60 %. C'est le cas de plusieurs
+  planques vues depuis les nouveaux quartiers.
+- **Une voiture civile légèrement heurtée repart.** Avant, deux voitures accrochées pouvaient fermer une ruelle.
+
+### Physique
+
+- **Moteur, volant et embrayage séparés**, rupteur, frein moteur : le régime ne suit plus bêtement la vitesse.
+- **La stabilité freine les roues une à une**, comme sur une vraie voiture, au lieu de tourner la caisse.
+- **Pneus et freins chauffent**, l'équipe et le butin pèsent, l'air porte ou plaque la voiture, l'aspiration existe,
+  la route a un léger relief, les flaques font flotter les pneus, un choc de côté voile une roue.
+- **La conduite reste jouable** : ces effets sont dosés pour le clavier, pas pour copier une simulation de circuit.
+
+### Progression
+
+- **L'XP vient du taux de réussite**, sur 100 : contrat terminé 40, voiture 20, calme 15, discrétion 10, objectifs 15.
+  Un contrat manqué rapporte un peu, un abandon rien.
+- **25 niveaux, tous avec une récompense visible à l'avance.** Au-delà, chaque niveau paie de l'argent, sans fin.
+- **29 succès permanents, deux objectifs par contrat, trois missions par jour.** Le cahier des charges refusait la
+  pression quotidienne ; les missions du jour sont une demande ultérieure. Aucun compte à rebours, aucune série à
+  tenir, rien de perdu si on ne joue pas.
+- **Personnalisation gratuite une fois gagnée** : peintures, jantes, motifs, fumée des pneus. Elle ne change jamais
+  la conduite.
+- **Une ancienne partie reçoit l'XP de ses contrats déjà réussis**, et l'argent des niveaux correspondants.
+
+### Début de partie
+
+- **Attentes de 5, 7 et 9 secondes** au lieu de 8, 11 et 14, première fuite au bout de 3,4 secondes, scènes de fin
+  plus courtes, atouts débloqués un contrat plus tôt.
+- **Première voiture après 2 à 4 contrats réussis.** Le cahier disait 3 à 5 ; l'argent des niveaux accélère le début.
+- **Le Faubourg Nord s'ouvre dès le premier contrat réussi.**
+
+### Commandes et écrans
+
+- **Le premier écran demande la langue et la direction au doigt**, déjà réglées sur l'appareil : un seul appui sur
+  « Jouer » suffit. Une ancienne partie le voit une fois.
+- **Deux touches par action, changées en appuyant dessus.** Échap reste toujours la pause. Une touche déjà prise
+  change d'action, jamais deux actions sur la même touche.
+- **Plein écran sur ordinateur** dans la version autonome seulement : les portails ont leur propre bouton.
+- **Le compteur d'images par seconde est sous le plan**, à la même largeur.
+
+## Fond blanc sur téléphone
+
+Signalé sur un téléphone Android : le jeu tournait, mais sur un fond blanc. Ce fond est celui que Chrome affiche quand
+la carte graphique lâche. Reproduit ici en tuant le processus graphique du navigateur pendant le chargement.
+
+- **Cause la plus probable : la ville entière était dessinée en une seule image pendant le chargement**, soit 2,1 millions
+  de triangles pour une limite de 200 000 sur téléphone. Elle part maintenant carré par carré, les plus proches d'abord.
+- **La carte graphique ne garde que les environs** : un carré lui est envoyé 110 m avant d'être visible et repris 260 m
+  plus loin. Les volumes en mémoire passent de 65 à 16 Mo en qualité basse.
+- **Les données de construction de la ville sont effacées après usage** : la mémoire du jeu passe de 251 à 38 Mo.
+- **Une perte pendant le chargement n'est plus ignorée.** Si l'image ne revient pas en 6 secondes, le jeu se relance seul,
+  deux fois au plus, en version légère : qualité basse, sans ombres, textures réduites. Cette version passe avant le
+  réglage enregistré, sauf si le joueur le change.
+- **Après deux plantages rapprochés, Chrome interdit la 3D pendant deux minutes.** Le jeu le dit, attend et repart seul.
+- **Jamais de blanc** : l'image est cachée tant que l'affichage est perdu, et le fond sombre de la page reste visible.
+- **Après une perte en qualité automatique, le jeu baisse d'un niveau**, puis remonte s'il y a de la marge.

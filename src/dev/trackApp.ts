@@ -105,7 +105,7 @@ export async function startTrack(canvas: HTMLCanvasElement, ui: HTMLElement, par
     requestAnimationFrame(loop);
     const elapsed = (now - last) / 1000;
     last = now;
-    input.update();
+    input.update(elapsed);
     if (!paused) stepper.advance(elapsed, step);
     pose.update(car, stepper.alpha, 1 / 60);
     chase.lookBack = input.lookBack;
@@ -117,7 +117,7 @@ export async function startTrack(canvas: HTMLCanvasElement, ui: HTMLElement, par
     aimHeadlights(car, pose, lights.headLeft, lights.headRight, 9);
     fleet.begin();
     fleet.draw(id, 2, pose.matrix, CAR_DESIGNS[id].details.color, lights);
-    fleet.drawWheels(id, pose.matrix, pose.wheels, false);
+    fleet.drawWheels(id, pose.matrix, pose.wheels, 2);
     fleet.end();
     stage.render(now / 1000);
     if (frame++ % 6 === 0) {

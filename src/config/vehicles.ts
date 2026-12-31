@@ -5,6 +5,9 @@ export type PoliceCarId = 'patrol' | 'interceptor';
 export type CivilCarId = 'sedan' | 'hatch' | 'van' | 'wagon' | 'taxi';
 export type VehicleId = PlayerCarId | PoliceCarId | CivilCarId;
 
+/** Noms de modèles : les mêmes dans toutes les langues. */
+export const CAR_NAMES: Record<PlayerCarId, string> = { marlo: 'Marlo 90', pico: 'Pico RS', bastion: 'Bastion', vesper: 'Vesper GT' };
+
 export interface VehicleSpec {
   id: VehicleId;
   /** Dimensions hors tout (m). */
@@ -84,6 +87,10 @@ export interface VehicleSpec {
     /** Part à l'avant. */
     front: number;
     handbrake: number;
+    /** Mordant des plaquettes : multiplie l'adhérence utilisable au freinage. */
+    bite: number;
+    /** Résistance à la chaleur : multiplie l'énergie encaissée avant que la pédale s'allonge. */
+    capacity: number;
   };
 
   tires: {
@@ -115,6 +122,8 @@ export interface VehicleSpec {
 
   /** Surface frontale multipliée par le coefficient de traînée (m²). */
   dragArea: number;
+  /** Portance de chaque essieu (m²) : positive, l'air allège la voiture ; négative, il la plaque. */
+  lift: { front: number; rear: number };
 
   /** Résistance aux chocs : divise les dégâts reçus. */
   toughness: number;
@@ -181,7 +190,7 @@ export const MARLO: VehicleSpec = {
   },
   drive: 'rwd',
   diffLock: 60,
-  brakes: { torque: 4300, front: 0.66, handbrake: 3000 },
+  brakes: { torque: 4300, front: 0.66, handbrake: 3000, bite: 1, capacity: 1 },
   tires: {
     gripFront: 0.96,
     gripRear: 1.0,
@@ -195,6 +204,7 @@ export const MARLO: VehicleSpec = {
   },
   steering: { maxAngle: 37, rate: 170, rateFast: 62, overPeak: 1.05 },
   dragArea: 0.72,
+  lift: { front: 0.12, rear: 0.1 },
   toughness: 1,
   visibility: 1,
 };
@@ -257,7 +267,7 @@ export const PICO: VehicleSpec = {
   },
   drive: 'fwd',
   diffLock: 45,
-  brakes: { torque: 3300, front: 0.68, handbrake: 2300 },
+  brakes: { torque: 3300, front: 0.68, handbrake: 2300, bite: 1, capacity: 1 },
   tires: {
     gripFront: 1.03,
     gripRear: 1.0,
@@ -271,6 +281,7 @@ export const PICO: VehicleSpec = {
   },
   steering: { maxAngle: 41, rate: 200, rateFast: 76, overPeak: 1.1 },
   dragArea: 0.66,
+  lift: { front: 0.08, rear: 0.12 },
   toughness: 0.75,
   visibility: 0.95,
 };
@@ -333,7 +344,7 @@ export const BASTION: VehicleSpec = {
   drive: 'awd',
   awdFront: 0.42,
   diffLock: 90,
-  brakes: { torque: 6700, front: 0.64, handbrake: 5200 },
+  brakes: { torque: 6700, front: 0.64, handbrake: 5200, bite: 1, capacity: 1 },
   tires: {
     gripFront: 0.85,
     gripRear: 0.88,
@@ -347,6 +358,7 @@ export const BASTION: VehicleSpec = {
   },
   steering: { maxAngle: 35, rate: 140, rateFast: 50, overPeak: 1.05 },
   dragArea: 1.12,
+  lift: { front: 0.2, rear: 0.2 },
   toughness: 2.1,
   visibility: 1.05,
 };
@@ -409,7 +421,7 @@ export const VESPER: VehicleSpec = {
   },
   drive: 'rwd',
   diffLock: 130,
-  brakes: { torque: 5600, front: 0.64, handbrake: 3900 },
+  brakes: { torque: 5600, front: 0.64, handbrake: 3900, bite: 1, capacity: 1 },
   tires: {
     gripFront: 1.12,
     gripRear: 1.14,
@@ -423,6 +435,7 @@ export const VESPER: VehicleSpec = {
   },
   steering: { maxAngle: 36, rate: 200, rateFast: 80, overPeak: 1.08 },
   dragArea: 0.64,
+  lift: { front: -0.1, rear: -0.22 },
   toughness: 0.95,
   visibility: 1.25,
 };
@@ -465,9 +478,10 @@ export const PATROL: VehicleSpec = {
   drive: 'awd',
   awdFront: 0.4,
   diffLock: 80,
-  brakes: { torque: 5300, front: 0.65, handbrake: 3300 },
+  brakes: { torque: 5300, front: 0.65, handbrake: 3300, bite: 1, capacity: 1 },
   tires: { ...MARLO.tires, gripFront: 1.02, gripRear: 1.07, slideGrip: 0.84 },
   dragArea: 0.76,
+  lift: { front: 0.04, rear: 0 },
   toughness: 1.6,
 };
 
@@ -505,4 +519,3 @@ export const POLICE_CARS: Record<PoliceCarId, VehicleSpec> = {
   interceptor: INTERCEPTOR,
 };
 
-export const PLAYER_CAR_IDS = Object.keys(PLAYER_CARS) as PlayerCarId[];

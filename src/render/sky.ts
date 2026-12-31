@@ -1,7 +1,7 @@
 import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector3, type IUniform } from 'three';
 import type { Atmosphere } from '../config/atmosphere';
 import { DEG } from '../core/math';
-import { shared } from './shared';
+import { NOISE_GLSL, noiseMap, shared } from './shared';
 
 const VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -28,12 +28,7 @@ uniform float uLevel;
 uniform float uTime;
 
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-float noise( vec2 p ) {
-  vec2 i = floor( p );
-  vec2 f = fract( p );
-  f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y );
-}
+${NOISE_GLSL}
 float fbm( vec2 p ) {
   float a = 0.5;
   float s = 0.0;
@@ -91,7 +86,7 @@ export class Sky {
         uZenith: color(), uHorizon: color(), uGround: color(), uGlow: color(), uCloud: color(), uSunColor: color(),
         uSunDir: { value: this.sunDirection },
         uGlowStrength: { value: 0 }, uCloudAmount: { value: 0 }, uStars: { value: 0 }, uLevel: { value: 1 },
-        uTime: shared.uTime,
+        uTime: shared.uTime, uNoise: noiseMap,
       },
     });
     this.mesh = new Mesh(new SphereGeometry(10, 32, 20), material);

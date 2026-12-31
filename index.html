@@ -6,10 +6,79 @@
     <meta name="theme-color" content="#0d1114" />
     <title>Cold Exit</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>
+      /* Écran de chargement : affiché avant l'arrivée du code et des polices. */
+      body {
+        margin: 0;
+        background: #0d1114;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6vh;
+        background: #0d1114;
+        color: #f1ede2;
+        font: 500 clamp(14px, 2.6vh, 22px) 'Barlow', 'Segoe UI', sans-serif;
+        text-align: center;
+        transition: opacity 0.45s;
+      }
+      #boot img {
+        width: min(62vw, 96vh);
+        height: auto;
+      }
+      #boot .bar {
+        width: min(36vw, 52vh);
+        height: 6px;
+        background: #26313a;
+      }
+      #boot .bar i {
+        display: block;
+        height: 100%;
+        width: 100%;
+        background: #f09a3c;
+        transform: scaleX(0.04);
+        transform-origin: left;
+        transition: transform 0.35s;
+      }
+      #boot p {
+        max-width: 34em;
+        margin: 0;
+        padding: 0 1.5em;
+        line-height: 1.45;
+      }
+      #boot button {
+        min-height: 48px;
+        padding: 0 1.4em;
+        border: 0;
+        border-radius: 3px;
+        background: #6bdd8f;
+        color: #0d1114;
+        font: 600 1.15em 'Barlow Condensed', 'Barlow', sans-serif;
+        cursor: pointer;
+      }
+      #boot p:empty,
+      #boot[data-state='error'] .bar {
+        display: none;
+      }
+      #boot[data-state='done'] {
+        opacity: 0;
+        pointer-events: none;
+      }
+    </style>
   </head>
   <body>
     <canvas id="view" aria-label="Cold Exit"></canvas>
     <div id="ui"></div>
+    <div id="boot">
+      <img src="./logo.svg" alt="Cold Exit" width="640" height="132" />
+      <div class="bar"><i></i></div>
+      <p></p>
+    </div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

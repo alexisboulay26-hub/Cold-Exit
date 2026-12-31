@@ -26,4 +26,3 @@ export const SURFACES: Record<SurfaceId, SurfaceSpec> = {
   sand: { dry: 0.45, wet: 0.5, rolling: 0.12, roughness: 0.4, spray: 'dust' },
 };
 
-export const SURFACE_IDS = Object.keys(SURFACES) as SurfaceId[];

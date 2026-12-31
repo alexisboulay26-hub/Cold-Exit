@@ -1,0 +1,109 @@
+import type { TimeOfDay } from '../config/atmosphere';
+import type { Aim, Contract } from '../config/contracts';
+import type { LookId } from '../config/looks';
+import type { HideoutId } from '../config/places';
+import type { AchievementDef, AchievementStat, Reward } from '../config/progression';
+import { TARGETS } from '../config/targets';
+import type { XpLine } from '../gameplay/experience';
+import type { IconName } from './dom';
+import { formatMoney, formatNumber, formatTime, t } from './i18n';
+import { distanceText, speedText } from './units';
+
+/** Phrases qui décrivent un contrat, dans la langue du moment. */
+export const contractName = (c: Contract): string => t(`target.${c.target}`);
+export const contractDistrict = (c: Contract): string => t(`district.${TARGETS[c.target].district}`);
+export const contractPitch = (c: Contract): string => (c.story >= 0 ? t(`story.${c.story as 0 | 1 | 2 | 3 | 4 | 5}`) : t(`side.${c.target}`));
+
+export const SKY_ICON: Record<TimeOfDay, IconName> = { day: 'sun', dusk: 'dusk', night: 'moon' };
+export const skyText = (c: Contract): string => t(`sky.${c.time}`) + (c.rain ? `, ${t('sky.rain').toLowerCase()}` : '');
+
+/** Objectif d'un contrat, bonus ou XP. */
+export function goalText(g: Aim): string {
+  switch (g.id) {
+    case 'time':
+      return t('goal.time', { v: formatTime(g.value) });
+    case 'speed':
+      return t('goal.speed', { v: speedText(g.value / 3.6) });
+    case 'shortcuts':
+      return g.value === 1 ? t('goal.shortcut') : t('goal.shortcuts', { v: g.value });
+    case 'launch':
+      return t(g.value > 1 ? 'goal.launch2' : 'goal.launch1');
+    case 'shaken':
+      return g.value === 1 ? t('goal.shaken1') : t('goal.shaken', { v: g.value });
+    default:
+      return t(`goal.${g.id}`, { v: g.value });
+  }
+}
+
+/** Ce que demande un succès ou une mission du jour. */
+export function countText(id: AchievementStat, value: number): string {
+  switch (id) {
+    case 'wins':
+    case 'launch':
+    case 'clean':
+    case 'quiet':
+      return value === 1 ? t(`count.${id}1`) : t(`count.${id}`, { v: value });
+    case 'earned':
+      return t('count.earned', { v: formatMoney(value) });
+    case 'distance':
+      return t('count.distance', { v: t('unit.km', { n: formatNumber(value / 1000) }) });
+    case 'drift':
+      return t('count.drift', { v: distanceText(value) });
+    case 'speed':
+      return t('count.speed', { v: speedText(value / 3.6) });
+    case 'maxed':
+      return t('count.maxed');
+    default:
+      return t(`count.${id}`, { v: formatNumber(value) });
+  }
+}
+
+/** Avancée écrite d'un compteur : « 3 sur 10 ». Les distances sont en kilomètres. */
+export function countProgress(id: AchievementStat, done: number, value: number): string {
+  const now = Math.min(done, value);
+  const show = (v: number): string => (id === 'distance' || id === 'drift' ? distanceText(v) : id === 'earned' ? formatMoney(Math.floor(v)) : id === 'speed' ? speedText(v / 3.6) : formatNumber(Math.floor(v)));
+  return t('route.winsCount', { n: show(now), v: show(value) });
+}
+
+export const achievementName = (a: Pick<AchievementDef, 'id'>): string => t(`win.${a.id}`);
+export const lookName = (id: LookId): string => t(`look.${id}`);
+
+export const REWARD_ICON: Record<Reward['kind'], IconName> = { zone: 'gate', money: 'coins', look: 'brush', voucher: 'wrench', perk: 'gem' };
+
+/** Récompense, en une phrase courte. `long` : ce que le quartier apporte. */
+export function rewardText(r: Reward, long = false): string {
+  switch (r.kind) {
+    case 'zone': {
+      const name = t(`district.${r.zone}`);
+      return long ? t('reward.zone', { name }) : name;
+    }
+    case 'money':
+      return formatMoney(r.amount);
+    case 'look':
+      return r.ids.map(lookName).join(', ');
+    case 'voucher':
+      return r.count === 1 ? t('reward.voucher1') : t('reward.voucher', { n: r.count });
+    case 'perk':
+      return t(`reward.perk.${r.perk}`);
+  }
+}
+
+export const xpText = (n: number): string => t('xp.amount', { n: formatNumber(n) });
+
+/** Origine d'un gain d'XP. */
+export function xpLineText(l: XpLine, rate: number): string {
+  switch (l.kind) {
+    case 'contract':
+      return t('xp.contract', { n: rate });
+    case 'objective':
+      return goalText(l.aim);
+    case 'daily':
+      return countText(l.mission.count, l.mission.value);
+    case 'achievement':
+      return t('xp.achievement', { name: achievementName(l) });
+    default:
+      return t(`xp.${l.kind}`);
+  }
+}
+
+export const hideoutName = (id: HideoutId): string => t(`hideout.${id}`);

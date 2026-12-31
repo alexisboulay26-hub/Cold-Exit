@@ -27,7 +27,7 @@ export const DRIVING = {
    */
   yawAssist: {
     /** Couple maximal par kg de voiture (N·m/kg). */
-    torquePerKg: 3.4,
+    torquePerKg: 5.2,
     /** Dérive arrière où elle commence et où elle est entière (degrés), en ville puis à haute vitesse. */
     start: 9,
     full: 28,
@@ -37,6 +37,8 @@ export const DRIVING = {
     fastSpeed: 36,
     /** Marge de rotation permise au-delà de ce que l'adhérence autorise. */
     margin: 1.2,
+    /** Rotation en trop (rad/s) où la correction est entière. */
+    band: 0.35,
     /** Retour progressif après le frein à main (par seconde). */
     returnRate: 5,
     minSpeed: 3,
@@ -57,11 +59,26 @@ export const DRIVING = {
    * `sideShare` : part de la dérive latérale comptée comme du patinage, pour tempérer le survirage.
    */
   tcs: { target: 1.15, band: 1.6, minimum: 0.12, cutRate: 30, returnRate: 7, sideShare: 0.62 },
+  /** Voiture qui force contre un obstacle : passé ce délai (s) sous cette vitesse (m/s), l'antipatinage laisse pousser. */
+  heave: { after: 0.6, speed: 1.2 },
+
+  /**
+   * Terre, herbe et sable : adhérence minimale des roues motrices à l'arrêt, en baisse jusqu'à `speed`
+   * (m/s). On ne reste jamais planté dans une pente, même sous la pluie.
+   */
+  crawl: { grip: 1, speed: 14 },
 
   /** Marche arrière : frein maintenu sous `switchSpeed` pendant `holdTime`. */
   reverse: { switchSpeed: 0.6, holdTime: 0.18 },
 
   minShiftInterval: 0.42,
+  /** Boîte : freiner compte comme cette part de gaz pour rétrograder, régime visé après rétrogradage (part du passage), passage forcé près de la zone rouge. */
+  shift: { brakeDemand: 0.7, after: 0.88, limit: 0.99 },
+  /** Régime moteur (par seconde) : pendant un passage, puis embrayé ; plafond débrayé (part de la zone rouge). */
+  revs: { shifting: 9, engaged: 22, freeMax: 0.92, dying: 3 },
+  /** Vitesses (m/s) où une direction faussée se fait sentir, et où le volant devient plus lent. */
+  pullSpeed: [2, 12],
+  rateSpeed: [4, 36],
   /** Montée et descente en régime, moteur débrayé. */
   freeRev: { up: 5.5, down: 3.2 },
   diffLockMax: 900,
@@ -75,6 +92,8 @@ export const DRIVING = {
   /** Pneu crevé : adhérence restante et résistance ajoutée. */
   flatTireGrip: 0.5,
   flatTireDrag: 0.05,
+  /** Moteur mort : il freine les roues comme cette part de la pédale. La voiture finit sa course et s'arrête. */
+  deadEngineBrake: 0.15,
 
   impact: {
     /** Impulsion sous laquelle un contact n'est pas un choc (N·s). */

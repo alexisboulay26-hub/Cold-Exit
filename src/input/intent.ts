@@ -16,6 +16,9 @@ export interface DriverIntent {
 
 export const driverIntent = (): DriverIntent => ({ throttle: 0, brake: 0, steer: 0, handbrake: 0, analogSteer: false });
 
+/** Le conducteur touche à quelque chose. */
+export const acting = (i: DriverIntent): boolean => i.throttle > 0 || i.brake > 0 || i.steer !== 0 || i.handbrake > 0;
+
 /** Applique l'intention du conducteur à la voiture, avec les lissages, à pas fixe. */
 export class DriverHands {
   /** Sensibilité de la direction choisie par le joueur. */

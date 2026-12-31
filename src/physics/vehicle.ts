@@ -3,6 +3,7 @@ import { FILTER, PHYSICS } from '../config/physics';
 import { SURFACES, type SurfaceId } from '../config/surfaces';
 import type { VehicleSpec } from '../config/vehicles';
 import { DRIVING } from '../config/driving';
+import { MECHANICS } from '../config/mechanics';
 import {
   approach,
   clamp,
@@ -11,7 +12,6 @@ import {
   DEG,
   lerp,
   quat,
-  sampleCurve,
   smoothstep,
   vec3,
   yawOf,
@@ -19,6 +19,8 @@ import {
   type Quat,
   type Vec3,
 } from '../core/math';
+import { Powertrain } from './powertrain';
+import { puddleAt, reliefAt } from './road';
 import { combinedTireForce, makeTireCurve, type TireCurve, type TireForce } from './tire';
 import type { GroundHit, PhysicsWorld, RapierBody, RapierCollider } from './world';
 
@@ -63,6 +65,10 @@ export interface WheelState {
   scrub: number;
   /** Adhérence restante du pneu, de 0 à 1 (dégâts, herse). */
   health: number;
+  /** Chaleur du pneu, de 0 (froid) à 1 (il fume et glisse). */
+  heat: number;
+  /** Eau sous la roue, de 0 à 1. */
+  water: number;
   /** Point de contact dans le monde. */
   px: number;
   py: number;
@@ -92,7 +98,11 @@ export interface VehicleCondition {
   steerPull: number;
   /** Moteur coupé : plus aucune poussée. */
   engineDead: boolean;
+  /** Pincement de chaque roue faussée par un choc (rad). */
+  toe: [number, number, number, number];
 }
+
+const RPM = 60 / (2 * Math.PI);
 
 const enum Gear {
   Reverse = -1,
@@ -129,8 +139,12 @@ interface WheelScratch {
   invUp: number;
   travel: number;
   brake: number;
-  drive: number;
-  inertia: number;
+  /** Part du couple moteur reçue par cette roue. */
+  share: number;
+  /** Couple du sol et des freins au sous-pas précédent (N·m). */
+  pull: number;
+  /** Adhérence perdue à cause de la chaleur et du roulis, calculée une fois par pas. */
+  loss: number;
 }
 
 /**
@@ -145,7 +159,7 @@ export class Vehicle {
   readonly wheels: WheelState[] = [];
   readonly controls: DriverControls = { throttle: 0, brake: 0, steer: 0, handbrake: 0 };
   readonly assists: DriveAssists = { abs: true, tcs: true, countersteer: true };
-  readonly condition: VehicleCondition = { power: 1, steerPull: 0, engineDead: false };
+  readonly condition: VehicleCondition = { power: 1, steerPull: 0, engineDead: false, toe: [0, 0, 0, 0] };
 
   /** Position et orientation des deux derniers pas, pour l'interpolation du rendu. */
   readonly pos: Vec3 = vec3();
@@ -166,7 +180,10 @@ export class Vehicle {
   accelLat = 0;
 
   gear = 1;
-  rpm: number;
+  /** Chaleur des freins, de 0 à 1 : au-delà du seuil, la pédale s'allonge. */
+  brakeHeat = 0;
+  /** Aspiration d'un véhicule devant, de 0 à 1. */
+  draft = 0;
   /** Charge moteur de 0 à 1, pour le son. */
   engineLoad = 0;
   shifting = 0;
@@ -202,22 +219,32 @@ export class Vehicle {
   private sagR = 0;
   private loadF = 0;
   private loadR = 0;
+  private comY = 0;
   private comZ = 0;
+  /** Masse et inerties avec l'équipe et le butin à bord. */
+  private mass = 0;
+  private ix = 0;
+  private iy = 0;
+  private iz = 0;
+  private cargo = 0;
+  private cargoZ = 0;
+  private readonly train = new Powertrain();
   private peakLatF = 0;
   private peakLatR = 0;
 
   private sinceShift = 1;
   private reverseHold = 0;
   private tcFactor = 1;
-  /** Couple de lacet demandé par l'aide au contrebraquage (N·m), et sa disponibilité. */
-  private yawTorque = 0;
+  /** Temps passé à accélérer sans avancer (s). */
+  private heaving = 0;
+  /** Rotation demandée au correcteur de trajectoire (N·m, positive vers la gauche), et sa disponibilité. */
+  private yawDemand = 0;
   private yawAssist = 1;
   private readonly expectedVel: Vec3 = vec3();
   private prevSpeed = 0;
 
   constructor(physics: PhysicsWorld, spec: VehicleSpec, x: number, y: number, z: number, yaw: number) {
     this.physics = physics;
-    this.rpm = spec.engine.idle;
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, y, z)
       .setRotation(yawQuat(yaw))
@@ -229,7 +256,7 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) {
       this.scratch.push({
         rx: 0, ry: 0, rz: 0, nx: 0, ny: 1, nz: 0, fx: 0, fy: 0, fz: 1, lx: 1, ly: 0, lz: 0,
-        grip: 1, rolling: 0, invUp: 1, travel: 0, brake: 0, drive: 0, inertia: 1,
+        grip: 1, rolling: 0, invUp: 1, travel: 0, brake: 0, share: 0, pull: 0, loss: 0,
       });
     }
     this.applySpec(spec);
@@ -238,6 +265,23 @@ export class Vehicle {
 
   get spec(): VehicleSpec {
     return this.currentSpec;
+  }
+
+  /** Régime du moteur (tr/min). */
+  get rpm(): number {
+    return this.train.rpm;
+  }
+
+  /** Masse en ordre de marche, équipe et butin compris (kg). */
+  get totalMass(): number {
+    return this.mass;
+  }
+
+  /** Charge à bord : masse (kg) et position par rapport au milieu des essieux (m, vers l'avant). */
+  setCargo(mass: number, z: number): void {
+    this.cargo = mass;
+    this.cargoZ = z;
+    this.weigh();
   }
 
   /** Hauteur de la roue par rapport à sa position au repos (m) : positive quand la suspension s'enfonce. */
@@ -268,15 +312,8 @@ export class Vehicle {
     this.peakLatR = Math.tan(spec.tires.peakAngleRear * DEG);
     this.curveFront = makeTireCurve(spec.tires.slideGrip);
 
-    // L'essieu avant porte `frontWeight` du poids : le centre de masse avance d'autant.
-    this.comZ = spec.wheelbase * (spec.frontWeight - 0.5);
-    this.body.setAdditionalMassProperties(
-      spec.mass,
-      { x: 0, y: spec.cgHeight, z: this.comZ },
-      { x: spec.mass * spec.inertia.pitch, y: spec.mass * spec.inertia.yaw, z: spec.mass * spec.inertia.roll },
-      { x: 0, y: 0, z: 0, w: 1 },
-      true,
-    );
+    this.train.setSpec(spec);
+    this.weigh();
 
     if (this.wheels.length === 0) {
       for (let i = 0; i < 4; i++) {
@@ -300,12 +337,35 @@ export class Vehicle {
           slip: 0,
           scrub: 0,
           health: 1,
+          heat: 0,
+          water: 0,
           px: 0,
           py: 0,
           pz: 0,
         });
       }
     }
+  }
+
+  /** Centre de masse et inerties, charge comprise. */
+  private weigh(): void {
+    const { currentSpec: spec, cargo } = this;
+    // L'essieu avant porte `frontWeight` du poids : le centre de masse avance d'autant.
+    const z = spec.wheelbase * (spec.frontWeight - 0.5);
+    const m = spec.mass + cargo;
+    const part = cargo / m;
+    const h = MECHANICS.cargo.height;
+    this.mass = m;
+    this.comZ = z + (this.cargoZ - z) * part;
+    this.comY = spec.cgHeight + (h - spec.cgHeight) * part;
+    // Théorème de Huygens : la charge éloignée du centre rend la voiture plus lente à tourner.
+    const shared = spec.mass * part;
+    const dz = (this.cargoZ - z) ** 2;
+    const dy = (h - spec.cgHeight) ** 2;
+    this.ix = spec.mass * spec.inertia.pitch + shared * (dz + dy);
+    this.iy = spec.mass * spec.inertia.yaw + shared * dz;
+    this.iz = spec.mass * spec.inertia.roll + shared * dy;
+    this.body.setAdditionalMassProperties(m, { x: 0, y: this.comY, z: this.comZ }, { x: this.ix, y: this.iy, z: this.iz }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
 
   /** Coque en deux volumes aux angles coupés : elle glisse le long des murs au lieu de s'y accrocher. */
@@ -345,6 +405,12 @@ export class Vehicle {
   }
 
   /** Pose la voiture à l'arrêt, sans élan ni mémoire des pneus. */
+  /** Donne une petite impulsion à la caisse (vitesse en m/s) : portière, passager qui monte. */
+  nudge(vx: number, vy: number, vz: number): void {
+    const m = this.mass;
+    this.body.applyImpulse({ x: vx * m, y: vy * m, z: vz * m }, true);
+  }
+
   teleport(x: number, y: number, z: number, yaw: number): void {
     const q = yawQuat(yaw, qTmp);
     this.body.setTranslation({ x, y, z }, true);
@@ -366,6 +432,8 @@ export class Vehicle {
     this.steerAngle = 0;
     this.tiltedFor = 0;
     this.impact.impulse = 0;
+    this.brakeHeat = 0;
+    this.train.reset();
     for (let i = 0; i < 4; i++) {
       const wheel = this.wheels[i];
       wheel.omega = 0;
@@ -374,6 +442,8 @@ export class Vehicle {
       wheel.slip = 0;
       wheel.scrub = 0;
       wheel.grounded = false;
+      wheel.heat = 0;
+      this.scratch[i].pull = 0;
       this.stepOffset[i] = 0;
     }
   }
@@ -395,6 +465,7 @@ export class Vehicle {
         break;
       }
     }
+    this.train.reset(Math.max(this.spec.engine.idle, this.rpmAt(this.gear, speed)));
   }
 
   dispose(): void {
@@ -433,9 +504,9 @@ export class Vehicle {
     const fy = 2 * (qy * qz - qw * qx);
     const fz = 1 - 2 * (qx * qx + qy * qy);
 
-    const cx = P.x + ux * spec.cgHeight + fx * this.comZ;
-    const cy = P.y + uy * spec.cgHeight + fy * this.comZ;
-    const cz = P.z + uz * spec.cgHeight + fz * this.comZ;
+    const cx = P.x + ux * this.comY + fx * this.comZ;
+    const cy = P.y + uy * this.comY + fy * this.comZ;
+    const cz = P.z + uz * this.comY + fz * this.comZ;
 
     const vLong = V.x * fx + V.y * fy + V.z * fz;
     const vLat = V.x * lx + V.y * ly + V.z * lz;
@@ -443,16 +514,21 @@ export class Vehicle {
 
     this.updateDriveline(dt, vLong);
     this.updateSteering(dt, vLong, vLat, yawRate);
-    const driveTorque = this.engineTorque(dt, vLong);
-    this.placeBrakesAndDrive(driveTorque, vLong);
+    this.runEngine(dt, vLong);
+    this.placeBrakes(dt, vLong);
 
     // --- Contact de chaque roue avec le sol ---
     const top = PHYSICS.suspension.rayTop;
     const step = (PHYSICS.suspension.stepSlope * Math.hypot(V.x, V.z) + PHYSICS.suspension.stepRate) * dt;
+    const R = MECHANICS;
+    const pace = Math.hypot(V.x, V.z);
+    const bumps = smoothstep(R.reliefFrom[0], R.reliefFrom[1], pace);
+    const float = this.physics.wet ? smoothstep(R.puddle.from, R.puddle.full, pace) : 0;
     this.groundedWheels = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       const s = this.scratch[i];
+      w.heat *= 1 - dt / R.tyre.cooling;
       const sag = w.front ? this.sagF : this.sagR;
       const ox = P.x + lx * w.x + ux * top + fx * w.z;
       const oy = P.y + ly * w.x + uy * top + fy * w.z;
@@ -468,6 +544,8 @@ export class Vehicle {
         w.scrub = 0;
         w.slipLong = 0;
         w.slipLat = 0;
+        w.water = 0;
+        s.pull = 0;
         this.stepOffset[i] = 0;
         continue;
       }
@@ -486,7 +564,7 @@ export class Vehicle {
       this.lastHitY[i] = py;
       this.lastHitZ[i] = pz;
 
-      w.compression = reach - hitTmp.distance + this.stepOffset[i] * uy;
+      w.compression = reach - hitTmp.distance + this.stepOffset[i] * uy + reliefAt(hitTmp.surface, px, pz) * bumps;
       w.grounded = w.compression > 0;
       w.surface = hitTmp.surface;
       w.px = px;
@@ -495,6 +573,7 @@ export class Vehicle {
       if (!w.grounded) {
         w.compression = 0;
         w.load = 0;
+        s.pull = 0;
         continue;
       }
       this.groundedWheels++;
@@ -508,8 +587,9 @@ export class Vehicle {
       s.invUp = 1 / nUp;
       s.travel = 0;
       // Direction de la roue, ramenée dans le plan du sol.
-      const cs = Math.cos(w.steer);
-      const sn = Math.sin(w.steer);
+      const aim = w.steer + this.condition.toe[i];
+      const cs = Math.cos(aim);
+      const sn = Math.sin(aim);
       let dx = fx * cs + lx * sn;
       let dy = fy * cs + ly * sn;
       let dz = fz * cs + lz * sn;
@@ -525,8 +605,14 @@ export class Vehicle {
       s.ly = s.nz * s.fx - s.nx * s.fz;
       s.lz = s.nx * s.fy - s.ny * s.fx;
       const surface = SURFACES[w.surface];
-      s.grip = this.physics.gripOf(w.surface) * (w.front ? spec.tires.gripFront : spec.tires.gripRear) * lerp(DRIVING.flatTireGrip, 1, w.health);
-      s.rolling = surface.rolling + (1 - w.health) * DRIVING.flatTireDrag;
+      const crawl = surface.spray !== 'none' && this.gas > 0.05 && this.isDriven(w) ? DRIVING.crawl.grip * clamp01(1 - Math.abs(vLong) / DRIVING.crawl.speed) : 0;
+      w.water = float > 0 && surface.spray === 'none' ? puddleAt(px, pz) : 0;
+      const mate = this.wheels[i ^ 1];
+      const lean = mate.grounded ? Math.abs(w.compression - mate.compression) / (w.front ? spec.trackFront : spec.trackRear) : 0;
+      const hot = clamp01((w.heat - R.tyre.hotFrom) / (1 - R.tyre.hotFrom));
+      s.loss = (1 - R.puddle.loss * w.water * float) * (1 - R.tyre.hotLoss * hot) * (1 - Math.min(0.2, R.tyre.rollLoss * lean));
+      s.grip = s.loss * Math.max(this.physics.gripOf(w.surface), crawl) * (w.front ? spec.tires.gripFront : spec.tires.gripRear) * lerp(DRIVING.flatTireGrip, 1, w.health) * (1 + (spec.brakes.bite - 1) * this.stop);
+      s.rolling = surface.rolling + (1 - w.health) * DRIVING.flatTireDrag + w.water * float * R.puddle.drag + (Math.abs(this.condition.toe[i]) / R.bent.toe) * R.bent.drag;
     }
 
     this.integrate(dt, V, W, lx, ly, lz, ux, uy, uz, fx, fy, fz, vLong);
@@ -543,10 +629,7 @@ export class Vehicle {
     const spec = this.spec;
     const n = PHYSICS.vehicleSubsteps;
     const h = dt / n;
-    const m = spec.mass;
-    const ix = m * spec.inertia.pitch;
-    const iy = m * spec.inertia.yaw;
-    const iz = m * spec.inertia.roll;
+    const { mass: m, ix, iy, iz, train } = this;
     const R = spec.wheelRadius;
     const susp = spec.suspension;
     const tires = spec.tires;
@@ -565,7 +648,20 @@ export class Vehicle {
     const az0 = az;
 
     const speed = Math.hypot(vx, vy, vz);
-    const drag = 0.5 * PHYSICS.airDensity * spec.dragArea * speed;
+    // L'air : la voiture est profilée de face, pas de côté. Portance ou appui à chaque essieu.
+    const air = 0.5 * PHYSICS.airDensity * speed;
+    const dragF = air * spec.dragArea * (1 - MECHANICS.draft.gain * this.draft);
+    const dragL = air * spec.dragArea * MECHANICS.air.side;
+    const dragU = air * spec.dragArea * MECHANICS.air.under;
+    const flow = 0.5 * PHYSICS.airDensity * vLong * vLong;
+    const liftF = flow * spec.lift.front;
+    const liftR = flow * spec.lift.rear;
+    const pitchLift = liftR * (spec.wheelbase / 2 + this.comZ) - liftF * (spec.wheelbase / 2 - this.comZ);
+    // Arbre côté roues : vitesse, et inertie des roues motrices ramenée à travers la boîte.
+    const g = spec.gearbox;
+    const ratio = (this.gear === Gear.Reverse ? -g.reverse : g.ratios[this.gear - 1]) * g.final;
+    let inverse = 0;
+    for (const s of this.scratch) inverse += (s.share * s.share * ratio * ratio) / spec.wheelInertia;
     const airborne = this.groundedWheels === 0;
     // Voiture couchée : un couple l'aide à retomber sur ses roues, sans jamais la retourner d'un coup.
     const right = PHYSICS.selfRight;
@@ -577,12 +673,24 @@ export class Vehicle {
       const wx = lx * ax + ux * ay + fx * az;
       const wy = ly * ax + uy * ay + fy * az;
       const wz = lz * ax + uz * ay + fz * az;
-      let Fx = -drag * vx;
-      let Fy = -m * PHYSICS.gravity - drag * vy;
-      let Fz = -drag * vz;
+      const af = -dragF * (vx * fx + vy * fy + vz * fz);
+      const al = -dragL * (vx * lx + vy * ly + vz * lz);
+      const au = -dragU * (vx * ux + vy * uy + vz * uz) + liftF + liftR;
+      let Fx = af * fx + al * lx + au * ux;
+      let Fy = af * fy + al * ly + au * uy - m * PHYSICS.gravity;
+      let Fz = af * fz + al * lz + au * uz;
       let Tx = 0;
       let Ty = 0;
       let Tz = 0;
+
+      let shaft = 0;
+      let pull = 0;
+      for (let i = 0; i < 4; i++) {
+        const { share, pull: p } = this.scratch[i];
+        shaft += share * this.wheels[i].omega;
+        pull += share * p;
+      }
+      const passed = train.step(h, shaft * ratio, (pull * ratio) / spec.wheelInertia, inverse) * ratio;
 
       for (let i = 0; i < 4; i++) {
         const w = this.wheels[i];
@@ -627,13 +735,15 @@ export class Vehicle {
           const fade = roll < low.lowSpeed ? (1 - roll / low.lowSpeed) ** 2 : 0;
           const sl = w.slipLong + (fade * low.lowSpeedDampingLong * slipV) / tires.relaxLong;
           const st = w.slipLat - (fade * low.lowSpeedDampingLat * vt) / tires.relaxLat;
-          const ratio = clamp(load / nominal, low.loadRatioMin, low.loadRatioMax);
-          const maxForce = s.grip * Math.pow(ratio, -tires.loadSensitivity) * load;
+          const charge = clamp(load / nominal, low.loadRatioMin, low.loadRatioMax);
+          const sliding = 1 - MECHANICS.tyre.slideLoss * Math.min(1, w.scrub / MECHANICS.tyre.slideSpeed);
+          const maxForce = s.grip * sliding * Math.pow(charge, -tires.loadSensitivity) * load;
           combinedTireForce(this.curveFront, sl, st, tires.peakRatio, peakLat, maxForce, forceTmp);
           w.slip = forceTmp.slip;
           w.scrub = Math.hypot(slipV, vt);
           const fl = forceTmp.long;
           const ft = forceTmp.lat;
+          w.heat = Math.min(1, w.heat + (w.scrub * Math.hypot(fl, ft) * h) / MECHANICS.tyre.heatEnergy);
           reaction = fl * R;
           rolling = s.rolling * load * R;
 
@@ -662,19 +772,22 @@ export class Vehicle {
         }
 
         // Rotation de la roue : moteur, réaction du sol, puis freins qui peuvent la bloquer net.
-        let drive = s.drive;
-        if (drive !== 0 || s.inertia > spec.wheelInertia) {
+        const inertia = spec.wheelInertia;
+        let drive = passed * s.share;
+        if (s.share > 0) {
           const other = this.wheels[i ^ 1];
           drive -= clamp((w.omega - other.omega) * spec.diffLock, -DRIVING.diffLockMax, DRIVING.diffLockMax);
         }
-        w.omega += ((drive - reaction) / s.inertia) * h;
+        const before = w.omega;
+        w.omega += ((drive - reaction) / inertia) * h;
         let brake = s.brake;
         if (brake > 0 && this.assists.abs && Math.abs(vLong) > DRIVING.abs.minSpeed && !(this.controls.handbrake > 0.1 && !w.front)) {
           const excess = -w.slipLong * Math.sign(vLong) - tires.peakRatio * DRIVING.abs.target;
           if (excess > 0) brake *= clamp(1 - excess / (tires.peakRatio * DRIVING.abs.band), DRIVING.abs.minimum, 1);
         }
-        const stop = ((brake + rolling) / s.inertia) * h;
+        const stop = ((brake + rolling) / inertia) * h;
         w.omega = Math.abs(w.omega) <= stop ? 0 : w.omega - Math.sign(w.omega) * stop;
+        s.pull = ((w.omega - before) / h) * inertia - passed * s.share;
         w.spin += w.omega * h;
       }
 
@@ -682,11 +795,10 @@ export class Vehicle {
       vy += (Fy / m) * h;
       vz += (Fz / m) * h;
 
-      if (this.yawTorque !== 0) {
-        Tx += ux * this.yawTorque;
-        Ty += uy * this.yawTorque;
-        Tz += uz * this.yawTorque;
-      }
+      // L'air allège l'avant ou l'arrière : un couple de tangage.
+      Tx += lx * pitchLift;
+      Ty += ly * pitchLift;
+      Tz += lz * pitchLift;
       if (rightTorque > 0) {
         // Axe qui ramène le toit vers le ciel : up × (0,1,0).
         Tx += -uz * rightTorque;
@@ -754,7 +866,7 @@ export class Vehicle {
     const dx = V.x - this.expectedVel.x;
     const dy = V.y - this.expectedVel.y;
     const dz = V.z - this.expectedVel.z;
-    const impulse = Math.hypot(dx, dy, dz) * this.spec.mass;
+    const impulse = Math.hypot(dx, dy, dz) * this.mass;
     const I = this.impact;
     I.impulse = 0;
     if (impulse > DRIVING.impact.minImpulse) {
@@ -859,17 +971,17 @@ export class Vehicle {
 
     // Voiture qui recule en marche avant (demi-tour raté) : les gaz la freinent d'eux-mêmes.
     if (this.shifting > 0 || this.sinceShift < DRIVING.minShiftInterval) return;
-    const demand = Math.max(throttle, brake * 0.7);
+    const demand = Math.max(throttle, brake * DRIVING.shift.brakeDemand);
     const rpm = this.rpmAt(this.gear, vLong);
     const up = lerp(g.upshift.light, g.upshift.full, throttle);
     const down = lerp(g.downshift.light, g.downshift.full, demand);
-    if (this.gear < g.ratios.length && ((throttle > 0.05 && rpm > up) || rpm > this.spec.engine.redline * 0.99)) {
+    if (this.gear < g.ratios.length && ((throttle > 0.05 && rpm > up) || rpm > this.spec.engine.redline * DRIVING.shift.limit)) {
       this.gear++;
       this.shifting = g.shiftTime;
       this.sinceShift = 0;
     } else if (this.gear > 1 && rpm < down) {
       let target = this.gear;
-      while (target > 1 && this.rpmAt(target - 1, vLong) < up * 0.88 && this.rpmAt(target, vLong) < down) target--;
+      while (target > 1 && this.rpmAt(target - 1, vLong) < up * DRIVING.shift.after && this.rpmAt(target, vLong) < down) target--;
       if (target !== this.gear) {
         this.gear = target;
         this.shifting = g.shiftTime;
@@ -878,63 +990,43 @@ export class Vehicle {
     }
   }
 
-  /** Couple total aux roues motrices, après boîte et aides. */
-  private engineTorque(dt: number, vLong: number): number {
-    const spec = this.spec;
-    const e = spec.engine;
+  /** Prépare le moteur et l'embrayage pour ce pas, après les aides. */
+  private runEngine(dt: number, vLong: number): void {
+    const { spec, train } = this;
     const g = spec.gearbox;
-    const ratio = (this.gear === Gear.Reverse ? g.reverse : g.ratios[this.gear - 1]) * g.final;
+    const ratio = (this.gear === Gear.Reverse ? -g.reverse : g.ratios[this.gear - 1]) * g.final;
 
-    let omega = 0;
-    let count = 0;
+    let shaft = 0;
     let slip = 0;
-    for (const w of this.wheels) {
-      if (!this.isDriven(w)) continue;
-      omega += Math.abs(w.omega);
-      count++;
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
+      const s = this.scratch[i];
+      s.share = !this.isDriven(w) ? 0 : spec.drive === 'awd' ? (w.front ? (spec.awdFront ?? 0.5) : 1 - (spec.awdFront ?? 0.5)) / 2 : 0.5;
+      if (s.share === 0) continue;
+      shaft += s.share * w.omega * ratio;
       if (w.grounded) {
         const side = (DRIVING.tcs.sideShare * w.slipLat) / (w.front ? this.peakLatF : this.peakLatR);
         slip = Math.max(slip, Math.hypot(w.slipLong / spec.tires.peakRatio, side));
       }
     }
-    const wheelRpm = ((omega / Math.max(1, count)) * ratio * 60) / (2 * Math.PI);
 
     // Antipatinage : laisse un peu de glisse, coupe franchement au-delà.
     const tc = DRIVING.tcs;
-    const wanted = this.assists.tcs && this.gas > 0.05 ? clamp(1 - (slip - tc.target) / tc.band, tc.minimum, 1) : 1;
+    this.heaving = this.gas > 0.5 && Math.abs(vLong) < DRIVING.heave.speed ? this.heaving + dt : 0;
+    const wanted = this.assists.tcs && this.gas > 0.05 && this.heaving < DRIVING.heave.after ? clamp(1 - (slip - tc.target) / tc.band, tc.minimum, 1) : 1;
     this.tcFactor = damp(this.tcFactor, wanted, wanted < this.tcFactor ? tc.cutRate : tc.returnRate, dt);
 
-    const revving = this.held || (this.controls.handbrake > 0.5 && this.spec.drive !== 'fwd');
-    const throttle = this.held ? clamp01(this.controls.throttle) : this.gas;
     if (this.condition.engineDead) {
-      this.rpm = damp(this.rpm, 0, 3, dt);
+      train.die(dt, DRIVING.revs.dying);
       this.engineLoad = 0;
-      return 0;
+      return;
     }
-    if (revving) {
-      // Débrayé : le moteur monte et descend librement.
-      const target = lerp(e.idle, e.redline * 0.92, throttle);
-      this.rpm = damp(this.rpm, target, target > this.rpm ? DRIVING.freeRev.up : DRIVING.freeRev.down, dt);
-      this.engineLoad = throttle * 0.6;
-      return 0;
-    }
-
-    // Au démarrage, l'embrayage patine : le moteur garde un régime utile.
-    const launch = e.idle + (e.launchRpm - e.idle) * throttle;
-    const target = Math.max(wheelRpm, launch);
-    this.rpm = damp(this.rpm, Math.min(target, e.redline), this.shifting > 0 ? 9 : 22, dt);
-    const locked = wheelRpm > launch;
-    if (this.shifting > 0) {
-      this.engineLoad = 0.15;
-      return 0;
-    }
-    const limiter = wheelRpm > e.redline ? 0 : 1;
-    const pull = sampleCurve(e.torque, target) * throttle * limiter * this.condition.power * this.tcFactor * this.launchBoost;
-    const engineBrake = locked ? e.braking * (1 - throttle) * clamp01((wheelRpm - e.idle) / (e.redline - e.idle)) : 0;
-    this.engineLoad = throttle * limiter * this.condition.power;
-    const dir = this.gear === Gear.Reverse ? -1 : 1;
-    const back = engineBrake * Math.sign(vLong);
-    return (pull * dir * g.efficiency - back) * ratio;
+    const open = this.held || this.shifting > 0 || (this.controls.handbrake > 0.5 && spec.drive !== 'fwd');
+    const throttle = this.held ? clamp01(this.controls.throttle) : this.gas;
+    const match = this.shifting > 0 && !this.held ? Math.max(shaft, spec.engine.idle / RPM) : -1;
+    const power = this.condition.power * (open ? 1 : this.tcFactor * this.launchBoost);
+    train.prepare(dt, throttle, shaft, open, power, match);
+    this.engineLoad = this.shifting > 0 ? 0.15 : train.cut ? 0.1 : throttle * this.condition.power * (open ? 0.6 : 1);
   }
 
   private isDriven(w: WheelState): boolean {
@@ -942,30 +1034,37 @@ export class Vehicle {
     return d === 'awd' || (d === 'fwd') === w.front;
   }
 
-  /** Répartit freins et couple moteur sur les quatre roues. */
-  private placeBrakesAndDrive(torque: number, vLong: number): void {
-    const spec = this.spec;
+  /** Répartit la pédale, le frein à main et les corrections des aides sur les quatre roues. */
+  private placeBrakes(dt: number, vLong: number): void {
+    const { spec } = this;
     const b = spec.brakes;
+    const M = MECHANICS;
     // À l'arrêt sans gaz, un léger frein automatique évite de reculer dans les pentes.
     const idle = this.gas < 0.03 && Math.abs(vLong) < DRIVING.autoHoldSpeed ? DRIVING.autoHoldBrake : 0;
-    const pedal = Math.max(this.stop, idle);
+    const fade = 1 - M.brakes.fadeLoss * clamp01((this.brakeHeat - M.brakes.fadeFrom) / (1 - M.brakes.fadeFrom));
+    const pedal = Math.max(this.stop * fade, idle, this.condition.engineDead ? DRIVING.deadEngineBrake : 0);
     const hand = clamp01(this.controls.handbrake);
-    const g = spec.gearbox;
-    const ratio = (this.gear === Gear.Reverse ? g.reverse : g.ratios[this.gear - 1]) * g.final;
-    const engaged = torque !== 0 && this.gas > 0.03 && pedal < 0.1 && hand < 0.1;
+    // Le correcteur freine les roues du côté vers lequel il veut ramener le nez.
+    const correction = Math.min((Math.abs(this.yawDemand) / (spec.trackFront / 2)) * spec.wheelRadius, b.torque * M.stability.wheel);
+    let power = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       const s = this.scratch[i];
       s.brake = (pedal * b.torque * (w.front ? b.front : 1 - b.front)) / 2;
-      if (!w.front) s.brake += (hand * b.handbrake) / 2;
-      let share = 0;
-      if (this.isDriven(w)) {
-        if (spec.drive === 'awd') share = (w.front ? (spec.awdFront ?? 0.5) : 1 - (spec.awdFront ?? 0.5)) / 2;
-        else share = 0.5;
+      if (correction > 0) {
+        const part = correction * (w.front ? M.stability.front : 1 - M.stability.front);
+        if (w.left === this.yawDemand > 0) s.brake += part;
+        else s.brake = Math.max(0, s.brake - part * M.stability.release);
       }
-      s.drive = torque * share;
-      s.inertia = spec.wheelInertia + (engaged ? spec.engine.inertia * ratio * ratio * share : 0);
+      // Une roue motrice qui s'emballe seule est freinée : l'autre retrouve du couple.
+      if (s.share > 0 && this.assists.tcs && this.gas > 0.05 && w.grounded && this.heaving < DRIVING.heave.after) {
+        const extra = Math.abs(w.slipLong) / spec.tires.peakRatio - DRIVING.tcs.target;
+        if (extra > 0) s.brake += extra * M.spinBrake * b.torque;
+      }
+      power += s.brake * Math.abs(w.omega);
+      if (!w.front) s.brake += (hand * b.handbrake) / 2;
     }
+    this.brakeHeat = clamp01(this.brakeHeat * (1 - dt / M.brakes.cooling) + (power * dt) / (M.brakes.heatEnergy * b.capacity * spec.mass));
   }
 
   private updateSteering(dt: number, vLong: number, vLat: number, yawRate: number): void {
@@ -988,32 +1087,33 @@ export class Vehicle {
     // Aide au contrebraquage : quand l'arrière part, les roues avant suivent la trajectoire réelle.
     const ya = DRIVING.yawAssist;
     this.yawAssist = this.controls.handbrake > 0.1 ? 0 : Math.min(1, this.yawAssist + ya.returnRate * dt);
-    this.yawTorque = 0;
+    this.yawDemand = 0;
     if (this.assists.countersteer) {
       if (vLong > cfg.assistMinSpeed) {
         const amount = smoothstep(cfg.assistStart * DEG, cfg.assistFull * DEG, Math.abs(rearSlip));
         target += rearSlip * amount * cfg.assistGain;
       }
-      // La rotation aggrave la glissade : on la retient, dans la limite d'un couple crédible.
+      // La rotation aggrave la glissade : le correcteur la retient en freinant une roue avant.
       const flat = Math.hypot(vLong, vLat);
       if (flat > ya.minSpeed && yawRate * rearSlip < 0 && this.groundedWheels > 1) {
         const allowed = (ya.margin * grip * PHYSICS.gravity) / flat;
-        const excess = clamp01((Math.abs(yawRate) - allowed) / 0.35);
+        const excess = clamp01((Math.abs(yawRate) - allowed) / ya.band);
         const fast = smoothstep(ya.slowSpeed, ya.fastSpeed, flat);
         const amount = smoothstep(lerp(ya.start, ya.startFast, fast) * DEG, lerp(ya.full, ya.fullFast, fast) * DEG, Math.abs(rearSlip));
-        this.yawTorque = -Math.sign(yawRate) * excess * amount * this.yawAssist * ya.torquePerKg * spec.mass;
+        this.yawDemand = -Math.sign(yawRate) * excess * amount * this.yawAssist * ya.torquePerKg * this.mass;
       }
       if (vLong > ya.slowSpeed && this.groundedWheels > 2) {
         const fast = smoothstep(ya.slowSpeed, ya.fastSpeed, vLong);
         const turn = (vLong * Math.tan(wanted * limit)) / (spec.wheelbase * (1 + (vLong / ya.characteristicSpeed) ** 2));
         const possible = (grip * PHYSICS.gravity) / vLong;
         const error = yawRate - clamp(turn, -possible, possible);
-        this.yawTorque -= clamp(error / ya.trackBand, -1, 1) * fast * this.yawAssist * ya.trackTorquePerKg * spec.mass;
+        const beyond = Math.sign(error) * Math.max(0, Math.abs(error) - MECHANICS.stability.slack);
+        this.yawDemand -= clamp(beyond / ya.trackBand, -1, 1) * fast * this.yawAssist * ya.trackTorquePerKg * this.mass;
       }
     }
-    target += this.condition.steerPull * smoothstep(2, 12, v);
+    target += this.condition.steerPull * smoothstep(DRIVING.pullSpeed[0], DRIVING.pullSpeed[1], v);
     const max = st.maxAngle * DEG;
-    const rate = lerp(st.rate, st.rateFast, smoothstep(4, 36, v)) * DEG;
+    const rate = lerp(st.rate, st.rateFast, smoothstep(DRIVING.rateSpeed[0], DRIVING.rateSpeed[1], v)) * DEG;
     this.steerAngle = approach(this.steerAngle, clamp(target, -max, max), rate * dt);
 
     // Géométrie d'Ackermann : la roue intérieure braque davantage.

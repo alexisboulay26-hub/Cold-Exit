@@ -60,7 +60,9 @@ export interface CarDetails {
   color: number;
   /** Teinte secondaire : toit, bas de caisse ou bandes, selon `livery`. */
   accent: number;
-  livery: 'plain' | 'stripes' | 'twoTone' | 'police' | 'taxi' | 'delivery';
+  livery: 'plain' | 'stripes' | 'twoTone' | 'police' | 'taxi' | 'delivery' | 'bands' | 'checker' | 'bolt' | 'number';
+  /** Rugosité de la peinture : brillante si absente. */
+  rough?: number;
   /** Pare-chocs : plastique noir, couleur caisse ou chrome. */
   bumper: 'black' | 'body' | 'chrome';
   /** Bas de caisse et tour d'ailes en plastique brut. */

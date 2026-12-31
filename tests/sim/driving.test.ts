@@ -266,6 +266,23 @@ describe('transmission', () => {
 });
 
 describe('déterminisme', () => {
+  it.each([['Marlo au sec', { spec: MARLO, wet: false }], ['Marlo sous la pluie', { spec: MARLO, wet: true }], ['Vesper sous la pluie', { spec: VESPER, wet: true }]] as const)('grimpe une pente d’herbe de 16 %% sans rester planté : %s', async (_name, { spec, wet }) => {
+    const slope = Math.atan(0.16);
+    const b = await bench({
+      spec,
+      wet,
+      y: 0.05,
+      build: (p) => p.addGroundBox({ x: 0, y: 0, z: 0 }, { x: 60, y: 0.5, z: 400 }, 'grass', { x: Math.sin(-slope / 2), y: 0, z: 0, w: Math.cos(slope / 2) }),
+    });
+    b.car.teleport(0, 0.6, 0, 0);
+    b.run(1);
+    pedals(b.car, 1);
+    b.run(6);
+    expect(b.car.pos.y).toBeGreaterThan(1.8);
+    expect(b.car.speedKmh).toBeGreaterThan(12);
+    b.free();
+  });
+
   it('rejoue exactement le même trajet avec les mêmes commandes', async () => {
     const run = async (): Promise<number[]> => {
       const b = await bench({ build: (p) => void p.addWallBox({ x: 0, y: 2, z: 90 }, { x: 60, y: 2, z: 1 }, 0.2, FILTER.building) });

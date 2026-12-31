@@ -6,6 +6,4 @@ export const LOOP = {
   maxSteps: 4,
   /** Durée maximale prise en compte pour une image (retour d'onglet, à-coup). */
   maxFrameTime: 0.1,
-  /** Fréquence des décisions de l'IA, en pas physiques (6 pas = 10 Hz). */
-  aiDecisionSteps: 6,
 } as const;

@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, Mesh, NoBlending, RawShaderMaterial, Scene, Vector2,
-  WebGLRenderTarget, type Texture, type WebGLRenderer, AdditiveBlending,
+  BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, Mesh, NoBlending, RawShaderMaterial, RGBFormat, Scene, UnsignedInt101111Type, Vector2,
+  WebGLRenderTarget, type RenderTargetOptions, type Texture, type WebGLRenderer, AdditiveBlending,
 } from 'three';
 import { TONE_MAPPING } from './chunks';
 
@@ -73,9 +73,10 @@ void main() {
 }
 `;
 
-const LEVELS = 4;
+/** Plus petite image du halo : la même quelle que soit la première. */
+const SMALLEST = 16;
 
-/** Chaîne HDR : scène en demi-précision, halo lumineux sur quatre tailles, exposition et vignettage. */
+/** Chaîne HDR : scène en lumière linéaire, halo lumineux sur plusieurs tailles, exposition et vignettage. */
 export class PostProcess {
   private readonly scene = new Scene();
   private readonly camera = new Camera();
@@ -84,12 +85,17 @@ export class PostProcess {
   private readonly up: RawShaderMaterial;
   private readonly composite: RawShaderMaterial;
   private target: WebGLRenderTarget;
-  private readonly mips: WebGLRenderTarget[] = [];
+  private mips: WebGLRenderTarget[] = [];
+  /** Réduction de la première image du halo. */
+  private from = 2;
+  private readonly format: RenderTargetOptions;
   bloom = true;
   bloomStrength = 0.55;
   exposure = 1;
 
-  constructor(samples: number) {
+  /** `packed` : le navigateur sait dessiner dans un format flottant de 32 bits par pixel, deux fois plus léger. */
+  constructor(samples: number, packed: boolean) {
+    this.format = packed ? { type: UnsignedInt101111Type, format: RGBFormat } : { type: HalfFloatType };
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const make = (fragmentShader: string, uniforms: RawShaderMaterial['uniforms'], blending: typeof NoBlending | typeof AdditiveBlending = NoBlending): RawShaderMaterial =>
@@ -103,21 +109,43 @@ export class PostProcess {
     this.quad = new Mesh(g, this.composite);
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
-    this.target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples, depthBuffer: true });
-    for (let i = 0; i < LEVELS; i++) {
-      this.mips.push(new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
-    }
+    this.target = this.makeTarget(4, 4, samples);
+    this.setBloomFrom(this.from);
+  }
+
+  /** La profondeur ne sert qu'à dessiner la scène : la carte graphique peut l'oublier ensuite. */
+  private makeTarget(width: number, height: number, samples: number): WebGLRenderTarget {
+    return new WebGLRenderTarget(width, height, { ...this.format, samples, depthBuffer: true, resolveDepthBuffer: false });
+  }
+
+  /** Réduction de la première image du halo : 2 ou 4. */
+  setBloomFrom(from: number): void {
+    const levels = Math.log2(SMALLEST / from) + 1;
+    if (this.mips.length === levels) return;
+    this.from = from;
+    for (const m of this.mips) m.dispose();
+    this.mips = Array.from({ length: levels }, () => new WebGLRenderTarget(4, 4, { ...this.format, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
+    this.sizeMips();
+  }
+
+  private sizeMips(): void {
+    let { width, height } = this.target;
+    this.mips.forEach((m, i) => {
+      const k = i ? 2 : this.from;
+      width = Math.max(2, Math.floor(width / k));
+      height = Math.max(2, Math.floor(height / k));
+      m.setSize(width, height);
+    });
+  }
+
+  /** Image où la scène se dessine. */
+  get canvas(): WebGLRenderTarget {
+    return this.target;
   }
 
   setSize(width: number, height: number): void {
     this.target.setSize(width, height);
-    let w = width;
-    let h = height;
-    for (const m of this.mips) {
-      w = Math.max(2, w >> 1);
-      h = Math.max(2, h >> 1);
-      m.setSize(w, h);
-    }
+    this.sizeMips();
     const a = width / height;
     this.composite.uniforms.uAspect.value.set(Math.min(1.25, a) / 1.1, 1);
   }
@@ -126,7 +154,7 @@ export class PostProcess {
     if (this.target.samples === samples) return;
     const { width, height } = this.target;
     this.target.dispose();
-    this.target = new WebGLRenderTarget(width, height, { type: HalfFloatType, samples, depthBuffer: true });
+    this.target = this.makeTarget(width, height, samples);
   }
 
   private pass(renderer: WebGLRenderer, material: RawShaderMaterial, source: Texture, sw: number, sh: number, out: WebGLRenderTarget | null): void {
@@ -141,7 +169,6 @@ export class PostProcess {
 
   render(renderer: WebGLRenderer, scene: Scene, camera: Camera, time: number): void {
     renderer.setRenderTarget(this.target);
-    renderer.clear();
     renderer.render(scene, camera);
 
     const auto = renderer.autoClear;
@@ -150,11 +177,13 @@ export class PostProcess {
       let src = this.target;
       this.down.uniforms.uThreshold.value = 0.85;
       for (const m of this.mips) {
-        this.pass(renderer, this.down, src.texture, src.width, src.height, m);
+        // Première réduction de quatre d'un coup : les lectures s'écartent d'autant, rien n'est sauté.
+        const spread = src === this.target ? this.from / 2 : 1;
+        this.pass(renderer, this.down, src.texture, src.width / spread, src.height / spread, m);
         this.down.uniforms.uThreshold.value = 0;
         src = m;
       }
-      for (let i = LEVELS - 1; i > 0; i--) {
+      for (let i = this.mips.length - 1; i > 0; i--) {
         const s = this.mips[i];
         this.up.uniforms.uWeight.value = 0.72;
         this.pass(renderer, this.up, s.texture, s.width, s.height, this.mips[i - 1]);

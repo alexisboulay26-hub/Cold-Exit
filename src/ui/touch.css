@@ -1,0 +1,189 @@
+/* Commandes tactiles : la direction à gauche, les pédales à droite. Rien ne descend sous 48 px. */
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  color: var(--paper);
+  font-family: var(--title);
+}
+.touch-controls[hidden] {
+  display: none;
+}
+.steer-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-key {
+  display: grid;
+  place-items: center;
+  background: rgba(13, 17, 20, 0.5);
+  box-shadow: inset 0 0 0 0.14em rgba(241, 237, 226, 0.55);
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-key .icon {
+  width: 2.1em;
+  height: 2.1em;
+  filter: drop-shadow(0 0 0.15em rgba(0, 0, 0, 0.6));
+}
+.touch-key[data-on='1'] {
+  color: var(--ink);
+  background: rgba(241, 237, 226, 0.86);
+}
+.touch-wheel {
+  position: absolute;
+  left: calc(1.8em + var(--safe-l));
+  bottom: calc(1.4em + var(--safe-b));
+  width: 11em;
+  height: 11em;
+  border-radius: 50%;
+  background: rgba(13, 17, 20, 0.4);
+  opacity: 0.8;
+}
+.touch-wheel[data-on='1'] {
+  opacity: 1;
+}
+.touch-wheel .icon {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 0.2em rgba(0, 0, 0, 0.6));
+}
+.touch-arrows {
+  position: absolute;
+  left: calc(1.4em + var(--safe-l));
+  bottom: calc(1.4em + var(--safe-b));
+  display: flex;
+  gap: 0.8em;
+}
+[data-steering='wheel'] .touch-arrows,
+[data-steering='arrows'] .touch-wheel {
+  display: none;
+}
+.arrow {
+  width: 7.2em;
+  height: 7.6em;
+  border-radius: 0.6em;
+}
+.arrow .icon {
+  width: 3.4em;
+  height: 3.4em;
+}
+.touch-pedals {
+  position: absolute;
+  right: calc(1.4em + var(--safe-r));
+  bottom: calc(1.4em + var(--safe-b));
+  display: flex;
+  align-items: flex-end;
+  gap: 0.8em;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* Stries de caoutchouc, comme sur une vraie pédale. */
+.pedal {
+  width: 6.4em;
+  align-content: end;
+  padding-bottom: 0.55em;
+  border-radius: 0.6em;
+  background:
+    repeating-linear-gradient(0deg, rgba(241, 237, 226, 0.2) 0 0.22em, transparent 0.22em 0.95em) center 1.1em / 58% 45% no-repeat,
+    rgba(13, 17, 20, 0.5);
+}
+.pedal span {
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 0.3em rgba(0, 0, 0, 0.8);
+}
+.pedal.brake {
+  height: 6.9em;
+}
+.pedal.gas {
+  height: 9.4em;
+}
+.pedal[data-on='1'] {
+  background-color: rgba(241, 237, 226, 0.86);
+}
+.pedal[data-on='1'] span {
+  text-shadow: none;
+}
+.round {
+  position: absolute;
+  width: max(4.4em, 48px);
+  height: max(4.4em, 48px);
+  border-radius: 50%;
+}
+.round.handbrake {
+  right: calc(1.9em + var(--safe-r));
+  bottom: calc(11.7em + var(--safe-b));
+  width: max(5.4em, 48px);
+  height: max(5.4em, 48px);
+}
+.round.handbrake .icon {
+  width: 2.9em;
+  height: 2.9em;
+}
+.round.look {
+  right: calc(8.8em + var(--safe-r));
+  bottom: calc(9.4em + var(--safe-b));
+}
+.round.lamp {
+  right: calc(15.9em + var(--safe-r));
+  bottom: calc(1.6em + var(--safe-b));
+}
+.round.stop {
+  top: calc(0.8em + var(--safe-t));
+  right: calc(1em + var(--safe-r));
+  border-radius: 0.4em;
+}
+/* L'aide de la première fuite montre la commande dont elle parle. */
+[data-point='gas'] .gas,
+[data-point='steer'] .touch-wheel,
+[data-point='steer'] .arrow,
+[data-point='handbrake'] .handbrake {
+  animation: beckon 0.62s ease-in-out infinite alternate;
+}
+@keyframes beckon {
+  from {
+    box-shadow: inset 0 0 0 0.14em rgba(241, 237, 226, 0.55);
+  }
+  to {
+    box-shadow: inset 0 0 0 0.3em var(--go), 0 0 0 0.3em var(--go);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-controls * {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* --- téléphone tenu debout ------------------------------------------------------------ */
+.turn,
+.display-lost {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4em;
+  padding: 2em;
+  font: 600 max(1.6em, 20px) / 1.2 var(--title);
+  text-align: center;
+  color: var(--paper);
+  background: var(--ink);
+  pointer-events: auto;
+}
+.turn[hidden],
+.display-lost[hidden] {
+  display: none;
+}
+.turn .icon,
+.display-lost > .icon {
+  width: 4.5em;
+  height: 4.5em;
+  color: var(--sodium);
+}

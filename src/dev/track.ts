@@ -6,6 +6,7 @@ import { FILTER } from '../config/physics';
 import type { SurfaceId } from '../config/surfaces';
 import { quat, type Quat, type Vec3 } from '../core/math';
 import { PhysicsWorld, type RapierBody } from '../physics/world';
+import { castShadow } from '../render/shadows';
 import { applyCityLight } from '../render/shared';
 
 const tilt = (deg: number): Quat => {
@@ -89,7 +90,7 @@ export class TestTrack {
     const mesh = new Mesh(new BoxGeometry(h.x * 2, h.y * 2, h.z * 2), material);
     mesh.position.set(p.x, p.y, p.z);
     if (q) mesh.quaternion.set(q.x, q.y, q.z, q.w);
-    mesh.castShadow = mesh.receiveShadow = true;
+    castShadow(mesh).receiveShadow = true;
     this.group.add(mesh);
   }
 
@@ -111,7 +112,7 @@ export class TestTrack {
     const body = this.physics.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, 0.36, z).setCanSleep(true));
     this.physics.world.createCollider(RAPIER.ColliderDesc.cylinder(0.35, 0.17).setMass(3).setCollisionGroups(FILTER.prop).setFriction(0.6), body);
     const mesh = new Mesh<BufferGeometry, MeshStandardMaterial>(new CylinderGeometry(0.05, 0.2, 0.7, 14), lit(0xe2661b, 0.6));
-    mesh.castShadow = true;
+    castShadow(mesh);
     this.group.add(mesh);
     this.cones.push({ body, mesh });
   }

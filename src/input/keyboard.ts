@@ -1,18 +1,18 @@
-import { KEY_BINDINGS, type KeyAction } from '../config/input';
-
-const ACTION_OF = new Map<string, KeyAction>();
-for (const action of Object.keys(KEY_BINDINGS) as KeyAction[]) for (const code of KEY_BINDINGS[action]) ACTION_OF.set(code, action);
+import { KEY_BINDINGS, type KeyAction, type KeyMap } from '../config/input';
+import { actionOf } from './bindings';
 
 /** Touches qui feraient défiler la page hôte. */
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'PageUp', 'PageDown', 'Home', 'End']);
 
-const isControl = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.tagName === 'BUTTON' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
+/** Un curseur ou un champ garde ses touches ; un bouton ne garde que Espace. */
+const keepsKey = (t: EventTarget | null, code: string): boolean =>
+  t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || (t.tagName === 'BUTTON' && code === 'Space'));
 
 /** Clavier par positions physiques. Aucune touche ne reste enfoncée après une perte de focus. */
 export class Keyboard {
   private readonly down = new Set<string>();
   private readonly onPress: (action: KeyAction) => void;
+  private keys: KeyMap = KEY_BINDINGS;
 
   constructor(onPress: (action: KeyAction) => void) {
     this.onPress = onPress;
@@ -20,12 +20,19 @@ export class Keyboard {
     window.addEventListener('keyup', this.keyup);
   }
 
+  /** Touches choisies par le joueur. */
+  bind(keys: KeyMap): void {
+    if (keys === this.keys) return;
+    this.keys = keys;
+    this.release();
+  }
+
   private readonly keydown = (e: KeyboardEvent): void => {
-    // Dans un menu, Espace et les flèches gardent leur rôle sur le bouton ou le curseur actif.
-    if (SCROLL_KEYS.has(e.code) && !isControl(e.target)) e.preventDefault();
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const action = ACTION_OF.get(e.code);
-    if (!action) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const action = actionOf(this.keys, e.code);
+    // Une touche du jeu n'ouvre rien d'autre : ni défilement, ni recherche rapide du navigateur.
+    if ((action || SCROLL_KEYS.has(e.code)) && !keepsKey(e.target, e.code)) e.preventDefault();
+    if (e.repeat || !action) return;
     this.down.add(e.code);
     this.onPress(action);
   };
@@ -35,7 +42,7 @@ export class Keyboard {
   };
 
   held(action: KeyAction): boolean {
-    for (const code of KEY_BINDINGS[action]) if (this.down.has(code)) return true;
+    for (const code of this.keys[action]) if (this.down.has(code)) return true;
     return false;
   }
 

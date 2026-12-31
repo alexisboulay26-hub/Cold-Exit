@@ -81,8 +81,8 @@ describe('carrosseries', () => {
   }
 
   it('roues : visibles de l’extérieur et sur la bande de roulement', () => {
-    for (const rim of ['steel', 'five', 'multi', 'heavy'] as const) {
-      const w = buildWheel(rim, 20);
+    for (const rim of ['steel', 'five', 'multi', 'heavy'] as const) for (const detail of [0, 1, 2] as const) {
+      const w = buildWheel(rim, detail);
       const rays: [number[], number[]][] = [];
       for (let a = 0; a < 40; a++) {
         const c = Math.cos(a * 0.157);
