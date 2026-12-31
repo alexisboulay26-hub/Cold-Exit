@@ -1,0 +1,1 @@
+var e=class{ready=!1;rewards=!1;watchesFocus=!1;muted=!1;locale=null;handheld=null;onMute=()=>void 0;vault(){return window.localStorage}loaded(){}gameplayStart(){}gameplayStop(){}celebrate(){}intermission(e){return Promise.resolve()}reward(e){return Promise.resolve(!1)}},t=class extends e{id=`local`;open(){return this.ready=!0,Promise.resolve()}};export{t as LocalPlatform};

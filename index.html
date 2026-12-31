@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1114" />
+    <title>Cold Exit</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>body{background:#0d1114;margin:0}#boot{z-index:10;color:#f1ede2;text-align:center;background:#0d1114;flex-direction:column;justify-content:center;align-items:center;gap:6vh;font:500 clamp(14px,2.6vh,22px) Barlow,Segoe UI,sans-serif;transition:opacity .45s;display:flex;position:fixed;inset:0}#boot img{width:min(62vw,96vh);height:auto}#boot .bar{background:#26313a;width:min(36vw,52vh);height:6px}#boot .bar i{transform-origin:0;background:#f09a3c;width:100%;height:100%;transition:transform .35s;display:block;transform:scaleX(.04)}#boot p{max-width:34em;margin:0;padding:0 1.5em;line-height:1.45}#boot p:empty,#boot[data-state=error] .bar{display:none}#boot[data-state=done]{opacity:0;pointer-events:none}</style>
+    <script type="module" crossorigin src="./assets/index-CSmQm_8V.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CH00UXlO.css">
+  </head>
+  <body>
+    <canvas id="view" aria-label="Cold Exit"></canvas>
+    <div id="ui"></div>
+    <div id="boot">
+      <img src="./logo.svg" alt="Cold Exit" width="640" height="132" />
+      <div class="bar"><i></i></div>
+      <p></p>
+    </div>
+  </body>
+</html>
