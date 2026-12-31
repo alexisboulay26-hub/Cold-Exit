@@ -127,6 +127,8 @@ export class RunView {
     while (this.unitPoses.length < run.police.units.length) this.unitPoses.push(new VehiclePose());
     this.civilWheels.length = 0;
     for (const c of run.traffic.cars) this.civilWheels.push(restingWheels(c.kind));
+    // Une patrouille qui se lance à la poursuite du joueur garde ses bosses.
+    run.police.events.on('joined', ({ unit, car: from }) => this.fleet.dents.give(from, run.police.units[unit].car));
     this.marker.setPlace(run.hideout, this.world.physics);
     this.chase.reset();
     this.finale.reset();
@@ -449,7 +451,7 @@ export class RunView {
       const braking = !c.free && (c.accel < -0.7 || c.speed < 0.2);
       if (lit && !c.free) L.headLeft = L.headRight = 1;
       L.tail = braking ? 1 : lit ? 0.3 : 0;
-      this.drawCar(c.kind, m, wheels, c.color, L, Math.max(d, VIEW.car.full + 1));
+      this.drawCar(c.kind, m, wheels, c.color, L, c.police ? d : Math.max(d, VIEW.car.full + 1));
       if (lit && !c.free) this.civilGlow(m, c.halfWidth * 0.78, c.dims.wheelbase / 2 + c.nose, c.dims.wheelbase / 2 - c.tail, night, braking, glows);
     }
   }

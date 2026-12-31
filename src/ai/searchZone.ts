@@ -13,6 +13,9 @@ export class SearchZone {
   radius = 0;
   /** Temps écoulé hors de vue (s). */
   hidden = 0;
+  /** Temps exigé hors de vue (s), et vitesse à laquelle la zone grandit (m/s). */
+  needed: number = SEARCH.hiddenTime;
+  growth: number = SEARCH.growth;
 
   start(x: number, z: number, hidden = 0): void {
     this.active = true;
@@ -35,8 +38,8 @@ export class SearchZone {
   update(dt: number, x: number, z: number): SearchOutcome {
     if (!this.active) return 'searching';
     this.hidden += dt;
-    this.radius = Math.min(SEARCH.maxRadius, this.radius + SEARCH.growth * dt);
-    if (this.hidden >= SEARCH.hiddenTime && !this.contains(x, z)) return 'escaped';
+    this.radius = Math.min(SEARCH.maxRadius, this.radius + this.growth * dt);
+    if (this.hidden >= this.needed && !this.contains(x, z)) return 'escaped';
     if (this.hidden >= SEARCH.giveUpAfter) return 'abandoned';
     return 'searching';
   }

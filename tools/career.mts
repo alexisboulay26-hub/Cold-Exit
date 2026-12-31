@@ -1,6 +1,8 @@
 /**
  * Partie entière au pilote automatique, sans affichage :
- *   npx tsx tools/career.mts [seed=0] [n=1] [goal=pico] [skill=0.95] [limit=30] [save=dossier]
+ *   npx tsx tools/career.mts [seed=0] [n=1] [goal=pico] [skill=0.95] [limit=30] [endless=1] [upgrades=3] [pressure=0.5] [save=dossier]
+ * `endless` : la partie continue après les contrats écrits. `upgrades` : niveau de la voiture au départ, pour un pilote plus fort.
+ * `pressure` : pression figée.
  * Avec `save`, chaque étape est écrite au format de la sauvegarde du jeu : sert aux captures d'écran.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -23,12 +25,15 @@ for (let seed = first; seed < first + Number(args.get('n') ?? 1); seed++) {
   const { progress } = playCareer(world, seed, {
     limit: Number(args.get('limit') ?? 30),
     skill: args.has('skill') ? Number(args.get('skill')) : undefined,
+    endless: args.has('endless'),
+    upgrades: Number(args.get('upgrades') ?? 0),
+    pressure: args.has('pressure') ? Number(args.get('pressure')) : undefined,
     goal: (args.get('goal') as PlayerCarId | undefined) ?? null,
     after: (p, step) => {
       const { report: r, settlement: s } = step;
       console.log(
         `${step.contract.padEnd(8)} ${r.result.padEnd(9)} ${r.time.toFixed(0).padStart(4)} s ${(r.distance / 1000).toFixed(1)} km niv ${r.maxLevel} repéré ${r.spotted}× usure ${(r.wear * 100).toFixed(0).padStart(3)} % ` +
-          `connu ${(step.familiarity * 100).toFixed(0).padStart(3)} % | ${s.lines.map((l) => `${l.id} ${l.amount}`).join(', ') || 'rien'} → ${step.money} €, puis ${step.after} € ${step.bought.join('+')} | ` +
+          `connu ${(step.familiarity * 100).toFixed(0).padStart(3)} % pression ${step.pressure.toFixed(2)} | ${s.lines.map((l) => `${l.id} ${l.amount}`).join(', ') || 'rien'} → ${step.money} €, puis ${step.after} € ${step.bought.join('+')} | ` +
           `${step.choice.hideout} poste ${step.choice.post} ${step.choice.assets.join('+')}${s.watched ? ` | ${s.watched} surveillée` : ''} | ` +
           `taux ${s.xp.rate} % +${s.xp.total} XP niveau ${s.xp.after.level} [${s.xp.lines.map((l) => (l.kind === 'objective' ? l.aim.id : l.kind === 'daily' ? l.mission.count : l.kind === 'achievement' ? l.id : l.kind) + ' ' + l.xp).join(', ')}]`,
       );

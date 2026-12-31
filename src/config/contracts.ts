@@ -39,10 +39,10 @@ export interface Contract {
 }
 
 export const STORY: readonly Omit<Contract, 'id' | 'story'>[] = [
-  { target: 'orsel', pay: 2500, time: 'day', rain: false, rule: null, goal: null, level: 1, ramp: 0.35, skill: 0.7, risk: 1 },
-  { target: 'change', pay: 3800, time: 'dusk', rain: false, rule: null, goal: { id: 'level', value: 2, bonus: 0.15 }, level: 1, ramp: 0.6, skill: 0.8, risk: 2 },
-  { target: 'entrepot', pay: 5100, time: 'night', rain: false, rule: null, goal: { id: 'spotted', value: 3, bonus: 0.15 }, level: 1, ramp: 0.8, skill: 0.86, risk: 2 },
-  { target: 'vauclair', pay: 6400, time: 'dusk', rain: false, rule: 'fragile', goal: { id: 'time', value: 210, bonus: 0.15 }, level: 1, ramp: 0.8, skill: 0.86, risk: 3 },
+  { target: 'orsel', pay: 2500, time: 'day', rain: false, rule: null, goal: null, level: 1, ramp: 0.7, skill: 0.8, risk: 1 },
+  { target: 'change', pay: 3800, time: 'dusk', rain: false, rule: null, goal: { id: 'level', value: 2, bonus: 0.15 }, level: 1, ramp: 0.9, skill: 0.86, risk: 2 },
+  { target: 'entrepot', pay: 5100, time: 'night', rain: false, rule: null, goal: { id: 'spotted', value: 3, bonus: 0.15 }, level: 1, ramp: 0.95, skill: 0.9, risk: 2 },
+  { target: 'vauclair', pay: 6400, time: 'dusk', rain: false, rule: 'fragile', goal: { id: 'time', value: 210, bonus: 0.15 }, level: 1, ramp: 0.95, skill: 0.9, risk: 3 },
   { target: 'fourgon', pay: 7700, time: 'day', rain: true, rule: 'alerted', goal: { id: 'shortcuts', value: 2, bonus: 0.15 }, level: 2, ramp: 1.3, skill: 1, risk: 4 },
   { target: 'phare', pay: 9000, time: 'night', rain: true, rule: 'rising', goal: { id: 'clean', value: 15, bonus: 0.2 }, level: 1, ramp: 1.8, skill: 0.96, risk: 5 },
 ];

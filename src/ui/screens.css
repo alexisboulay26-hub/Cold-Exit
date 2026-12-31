@@ -986,6 +986,21 @@
 .btn-route .level-badge {
   font-size: 1em;
 }
+/* Une récompense attend : le bouton le dit en orange. */
+.btn-route[data-ready='1'],
+.btn-route[data-ready='1']:hover {
+  color: var(--ink);
+  background: var(--sodium);
+}
+.btn-route[data-ready='1'] .badge {
+  background: var(--paper);
+}
+.btn-route[data-ready='1'] .gauge {
+  display: none;
+}
+.btn-route .ready {
+  font: 600 max(0.9em, 11px) / 1.1 var(--text);
+}
 .btn-route .gauge {
   height: 0.32em;
 }
@@ -1261,6 +1276,103 @@
 }
 .upgrade[data-free='1'] small {
   color: #8fe0ab;
+}
+
+/* --- récompenses à récupérer ----------------------------------------------------- */
+.badge {
+  position: absolute;
+  z-index: 1;
+  top: -0.7em;
+  right: -0.5em;
+  display: grid;
+  place-items: center;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding-inline: 0.4em;
+  font: 700 max(0.95em, 12px) / 1 var(--title);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--sodium);
+  border: 0.14em solid #11171b;
+  border-radius: 1em;
+}
+.btn-route,
+.route .tab {
+  position: relative;
+  overflow: visible;
+}
+.route .tab .badge {
+  position: static;
+}
+.claims {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  padding: 0.55em 0.7em 0.65em;
+  background: #232d34;
+  border-radius: 0.2em;
+  box-shadow: inset 0.22em 0 0 var(--go);
+}
+.claims[data-ready='1'] {
+  box-shadow: inset 0.22em 0 0 var(--sodium);
+}
+.claims h2 {
+  margin: 0;
+  font: 700 1.3em/1.1 var(--title);
+  color: var(--sodium);
+}
+.claim {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7em;
+}
+.claim > .icon {
+  width: 1.7em;
+  height: 1.7em;
+  color: var(--sodium);
+}
+.claim-words {
+  display: flex;
+  flex-direction: column;
+}
+.claim-words small {
+  font: 500 max(0.9em, 11px) / 1.2 var(--text);
+  color: var(--muted);
+}
+.claim-words b {
+  font: 600 1.05em/1.2 var(--text);
+}
+.claim-done {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font: 600 1.05em/1 var(--text);
+  color: #8fe0ab;
+}
+.claim-done .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+.step[data-state='ready']::before {
+  background: #5a3c17;
+  box-shadow: inset 0 0 0 0.14em var(--sodium);
+}
+.step[data-state='ready'] .step-level {
+  color: var(--ink);
+  background: var(--sodium);
+}
+.step-ready {
+  margin-top: auto;
+  font: 700 max(0.98em, 11px) / 1.1 var(--title);
+  letter-spacing: 0.02em;
+  color: #ffc368;
+}
+.step[data-state='ready'][aria-pressed='true']::before {
+  background: var(--paper);
+}
+.step[aria-pressed='true'] .step-ready {
+  color: #8a4b08;
 }
 
 /* --- XP du résultat, objectifs de la pause ------------------------------------------------ */

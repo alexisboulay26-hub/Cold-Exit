@@ -77,6 +77,8 @@ Tout est dans `src/config/`, jamais dans le code.
 |---|---|
 | `vehicles.ts`, `surfaces.ts`, `input.ts`, `camera.ts` | Sensations de conduite |
 | `police.ts`, `ai.ts` | Vue, tactiques, renforts, mémoire |
+| `patrol.ts` | Patrouilles ordinaires : nombre, infractions, délais |
+| `pressure.ts` | Difficulté qui s'adapte aux résultats : départ, hausse, baisse, effets |
 | `contracts.ts`, `targets.ts`, `economy.ts` | Contrats, gains, prix |
 | `city.ts`, `outskirts.ts`, `places.ts` | Plan de Port-Salin et de ses quartiers |
 | `mechanics.ts` | Moteur, embrayage, chaleur, stabilité |

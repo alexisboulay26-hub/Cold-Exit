@@ -12,7 +12,7 @@ import { StateMachine } from '../core/fsm';
 import { storyContract } from '../gameplay/contracts';
 import { wear } from '../gameplay/damage';
 import { fragileLoss } from '../gameplay/economy';
-import { assetSlots, dayOf, zonesOf } from '../gameplay/experience';
+import { assetSlots, claimLevel, dayOf, zonesOf } from '../gameplay/experience';
 import { aimEarned, objectivesOf } from '../gameplay/objectives';
 import { brief, defaultChoice, mostRemembered, planRun, type Briefing, type Choice } from '../gameplay/planning';
 import {
@@ -138,7 +138,7 @@ export class Game {
       options: () => this.toOptions(),
     });
     this.welcome = new WelcomeScreen(ui, { change: (patch) => this.changeOptions(patch), play: () => this.begin() });
-    this.route = new RouteScreen(ui, { back: () => this.toGarage() });
+    this.route = new RouteScreen(ui, { claim: (levels) => this.claimOnRoute(levels), back: () => this.toGarage() });
     this.contracts = new ContractsScreen(ui, { look: (c) => this.lookAtPlace(c), prepare: (c) => this.toPrepare(c), back: () => this.toGarage() });
     this.preparation = new PrepareScreen(ui, engine.map, { start: () => this.depart(), back: () => this.toContracts() });
     this.pause = new PauseScreen(ui, { resume: () => this.resume(), abandon: () => engine.run?.abandon(), options: () => this.toOptions(), steering: (touchSteering) => this.changeOptions({ touchSteering }) });
@@ -152,6 +152,7 @@ export class Game {
       replan: () => this.toPrepare(this.briefing.contract, true),
       next: () => this.toGarage(),
       reward: () => void this.watchVideo(),
+      claim: (level) => this.claimOnResult(level),
     });
     this.screens = { welcome: this.welcome, garage: this.garage, route: this.route, contracts: this.contracts, prepare: this.preparation, pause: this.pause, options: this.options, result: this.result };
     this.machine = new StateMachine<GameState>('idle', TRANSITIONS, (to, from) => this.changed(to, from));
@@ -445,13 +446,36 @@ export class Game {
     this.machine.go('route');
   }
 
+  /** Le joueur récupère des récompenses de la route. Renvoie celles qu'il a vraiment reçues. */
+  private claim(levels: readonly number[]): number[] {
+    const got = levels.filter((n) => claimLevel(this.progress, n));
+    if (got.length) this.save();
+    this.engine.sound.ui(got.length ? 'cash' : 'deny');
+    return got;
+  }
+
+  private claimOnRoute(levels: readonly number[]): void {
+    if (!this.claim(levels).length) return;
+    this.openZones();
+    this.route.collected();
+  }
+
+  /** Depuis le résultat : un quartier gagné s'ouvrira au retour au garage, la fuite étant finie. */
+  private claimOnResult(level: number): void {
+    const { outcome } = this;
+    if (!outcome || !this.claim([level]).length) return;
+    outcome.pending = [...this.progress.pending];
+    outcome.taken.push(level);
+    this.result.collected(outcome);
+  }
+
   // --- contrats et préparation -----------------------------------------------------
 
   private toContracts(): void {
     if (!this.machine.can('contracts')) return;
     const offers = board(this.progress);
     const chosen = this.machine.is('prepare') ? Math.max(0, offers.findIndex((c) => c.id === this.briefing.contract.id)) : 0;
-    this.contracts.fill(offers, this.progress.money, chosen);
+    this.contracts.fill(offers, this.progress.money, this.progress.pressure, chosen);
     this.showPlace(offers[chosen]);
     this.machine.go('contracts');
   }
@@ -487,6 +511,7 @@ export class Game {
       memory: this.memory.top(this.memory.values.length),
       unlocked: unlockedAssets(p),
       slots: assetSlots(p),
+      pending: p.pending,
       lesson: this.lesson(),
     });
     this.save();
@@ -497,6 +522,7 @@ export class Game {
   private lesson(): TextKey | null {
     const p = this.progress;
     if (teach(p, 'prepare')) return 'lesson.prepare';
+    if (teach(p, 'patrols')) return 'lesson.patrols';
     if (p.won >= GAME.memoryLesson && teach(p, 'memory')) return 'lesson.memory';
     if (this.briefing.hideouts.some((h) => h.watched) && teach(p, 'watched')) return 'lesson.watched';
     return null;
@@ -526,7 +552,7 @@ export class Game {
     const guided = p.won === 0;
     this.memory = this.freshMemory();
     const setup = planRun(
-      briefing, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory: this.memory, watched: watchedHideouts(p) }, `${contract.id}-${p.played}`, { traffic: engine.stage.spec.traffic, people: engine.stage.spec.pedestrians },
+      briefing, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory: this.memory, watched: watchedHideouts(p), pressure: p.pressure }, `${contract.id}-${p.played}`, { traffic: engine.stage.spec.traffic, people: engine.stage.spec.pedestrians },
     );
     if (guided) setup.wait = POSTS.firstWait;
     this.decor = '';
@@ -611,6 +637,8 @@ export class Game {
       choices: this.progress.won > 0,
       offer: this.offer(settlement),
       reward: null,
+      pending: [...this.progress.pending],
+      taken: [],
     };
     this.result.fill(this.outcome);
     this.machine.go('result');

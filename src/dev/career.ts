@@ -3,7 +3,7 @@ import { ECONOMY, UPGRADE_IDS, UPGRADES } from '../config/economy';
 import type { PlayerCarId } from '../config/vehicles';
 import { Rng } from '../core/rng';
 import type { CityWorld } from '../gameplay/cityWorld';
-import { assetSlots, zonesOf } from '../gameplay/experience';
+import { assetSlots, claimLevel, zonesOf } from '../gameplay/experience';
 import { assetLimit, brief, defaultChoice, planRun, type Choice } from '../gameplay/planning';
 import {
   board, buyCar, buyUpgrade, claimAtGarage, currentCar, currentSpec, keepMemory, newProgress, policeMemory, repair, settleContract, unlockedAssets, watchedHideouts,
@@ -19,6 +19,8 @@ export interface CareerStep {
   settlement: Settlement;
   choice: Choice;
   familiarity: number;
+  /** Pression de la police pendant ce contrat. */
+  pressure: number;
   /** Argent après le contrat, puis après le passage au garage. */
   money: number;
   after: number;
@@ -28,6 +30,12 @@ export interface CareerStep {
 export interface CareerOptions {
   /** Contrats joués au plus. */
   limit?: number;
+  /** Continue après les contrats écrits, avec le premier contrat du tableau. */
+  endless?: boolean;
+  /** Améliorations d'origine : un moyen simple de rendre le pilote plus fort. */
+  upgrades?: number;
+  /** Pression figée, au lieu de suivre les résultats : pour mesurer sa difficulté. */
+  pressure?: number;
   skill?: number;
   /** Voiture visée : le joueur économise jusqu'à pouvoir l'acheter. Sinon il améliore la sienne. */
   goal?: PlayerCarId | null;
@@ -47,7 +55,8 @@ export function playCareer(world: CityWorld, seed: number, o: CareerOptions = {}
   const steps: CareerStep[] = [];
   const rng = new Rng(`carriere-${seed}`);
   const { graph, city } = world;
-  for (let k = 0; k < (o.limit ?? 30) && p.story < STORY.length; k++) {
+  if (o.upgrades) for (const id of UPGRADE_IDS) currentCar(p).upgrades[id] = o.upgrades;
+  for (let k = 0; k < (o.limit ?? 30) && (o.endless || p.story < STORY.length); k++) {
     world.setZones(zonesOf(p));
     const [contract] = board(p);
     const watched = watchedHideouts(p);
@@ -62,8 +71,10 @@ export function playCareer(world: CityWorld, seed: number, o: CareerOptions = {}
       choice.assets = choice.assets.filter((a) => a !== 'relay');
     }
     const memory = policeMemory(p, graph.edges.length);
-    const setup = planRun(b, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory, watched }, `${contract.id}-${p.played}-${seed}`);
-    const report = playRun(world, setup, o.skill ?? rng.range(0.85, 1), rng.fork(`pilote-${k}`), { seed: k, details: true });
+    if (o.pressure !== undefined) p.pressure = o.pressure;
+    const { pressure } = p;
+    const setup = planRun(b, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory, watched, pressure: p.pressure }, `${contract.id}-${p.played}-${seed}`);
+    const report = playRun(world, setup, o.skill ?? rng.range(0.85, 1), rng.fork(`pilote-${k}`), { seed: k, limit: 900, details: true });
     if (!report.outcome) throw new Error(`fuite sans fin : ${contract.id}, ${report.error}\n${report.log.slice(-LAST_WORDS).join('\n')}`);
     const settlement = settleContract(p, contract, report.outcome, choice.hideout, `2027-01-${String(1 + Math.floor(k / RUNS_A_DAY)).padStart(2, '0')}`);
     keepMemory(p, memory);
@@ -81,7 +92,8 @@ export function playCareer(world: CityWorld, seed: number, o: CareerOptions = {}
       }
     }
     claimAtGarage(p);
-    const step: CareerStep = { contract: contract.id, story: contract.story, report, settlement, choice, familiarity: report.outcome.familiarity, money, after: p.money, bought };
+    while (p.pending.length) claimLevel(p, p.pending[0]);
+    const step: CareerStep = { contract: contract.id, story: contract.story, report, settlement, choice, familiarity: report.outcome.familiarity, pressure, money, after: p.money, bought };
     steps.push(step);
     o.after?.(p, step);
   }

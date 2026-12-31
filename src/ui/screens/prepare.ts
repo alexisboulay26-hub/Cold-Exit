@@ -1,6 +1,7 @@
 import type { Remembered } from '../../ai/memory';
 import { ASSETS, type AssetId } from '../../config/assets';
 import { ZONE_TAGS, ZONE_IDS } from '../../config/outskirts';
+import { PATROL } from '../../config/patrol';
 import { zoneLevel } from '../../gameplay/experience';
 import { assetLimit, chosenHideout, gateServes, shortWay, type Briefing, type Choice } from '../../gameplay/planning';
 import type { CityMap } from '../cityMap';
@@ -10,7 +11,7 @@ import { t, type TextKey } from '../i18n';
 import { button, empty, live, pick, Screen, tr } from '../kit';
 import { frameOf, MapBoard } from '../mapBoard';
 import { layers, paintLine, paintMemory, routeLine } from '../routePainter';
-import { distanceText } from '../units';
+import { distanceText, speedText } from '../units';
 
 export interface PrepareView {
   briefing: Briefing;
@@ -20,6 +21,8 @@ export interface PrepareView {
   unlocked: readonly AssetId[];
   /** Nombre d'atouts que le joueur peut prendre. */
   slots: number;
+  /** Niveaux dont la récompense attend encore d'être récupérée. */
+  pending: readonly number[];
   /** Explication à donner une seule fois. */
   lesson: TextKey | null;
 }
@@ -88,7 +91,7 @@ export class PrepareScreen extends Screen {
     if (!key) return;
     root.dataset.lesson = key;
     const box = el('div', 'lesson', root);
-    tr(el('p', '', box), key);
+    live(el('p', '', box), () => t(key, { v: speedText(PATROL.limit / 3.6) }));
     button(box, 'plain', 'lesson.ok', () => {
       box.remove();
       delete root.dataset.lesson;
@@ -230,7 +233,7 @@ export class PrepareScreen extends Screen {
 
   private drawBoard(view: PrepareView): void {
     const { board, map } = this;
-    const { briefing: b, choice, memory } = view;
+    const { briefing: b, choice, memory, pending } = view;
     const { graph } = map.city;
     const hideout = chosenHideout(b, choice);
     const { gate } = hideout;
@@ -245,7 +248,8 @@ export class PrepareScreen extends Screen {
       if (!graph.closed(zone)) continue;
       const tag = board.pin(el('i', 'zone-tag'), x, z);
       icon('lock', tag);
-      live(el('span', '', tag), () => t('prep.zoneLocked', { n: zoneLevel(zone) }));
+      const level = zoneLevel(zone);
+      live(el('span', '', tag), () => (pending.includes(level) ? t('route.ready') : t('prep.zoneLocked', { n: level })));
     }
     const withGate = choice.assets.includes('gate');
     if (withGate) icon('gate', board.pin(el('i', 'mark gate on'), gate.x, gate.z));

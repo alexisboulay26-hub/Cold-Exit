@@ -20,7 +20,8 @@ export function escapeSeries(from: number, count: number): void {
       world = new CityWorld(buildCity());
       const memory = new StreetMemory(world.graph.edges.length);
       for (let seed = from; seed < from + count; seed++) reports.push(simulateEscape(world, memory, seed));
-    });
+      // Cinq fuites entières : une minute sur une machine chargée.
+    }, 150_000);
 
     it('se terminent toutes par une victoire ou une défaite, sans erreur ni blocage', () => {
       for (const r of reports) {

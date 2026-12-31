@@ -51,7 +51,7 @@ describe('les six contrats écrits', () => {
       for (let k = 0; k < 2; k++) {
         const choice = defaultChoice(b);
         if (rank > 0) Object.assign(choice, { post: (rank + k) % 3, hideout: b.hideouts[(rank + k * 2) % 3].id });
-        const setup = planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory: new StreetMemory(world.graph.edges.length), watched: [] }, `contrat-${rank}-${k}`);
+        const setup = planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory: new StreetMemory(world.graph.edges.length), watched: [], pressure: 0 }, `contrat-${rank}-${k}`);
         reports.push(playRun(world, setup, 0.9, new Rng(`pilote-${rank}-${k}`), { seed: rank * 10 + k }));
       }
     }

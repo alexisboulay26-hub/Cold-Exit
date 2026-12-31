@@ -1,5 +1,8 @@
 import type { PoliceMode } from '../ai/dispatch';
+import type { Eye } from '../ai/beat';
+import { tooFast } from '../ai/offences';
 import { HUD } from '../config/hud';
+import { PATROL } from '../config/patrol';
 import { RUN } from '../config/run';
 import { clamp01 } from '../core/math';
 import type { Run } from '../gameplay/run';
@@ -10,7 +13,7 @@ import './hud.css';
 import { Hint } from './hint';
 import { onLanguage, t, type TextKey } from './i18n';
 import { Minimap, type MapView } from './minimap';
-import { speedUnit, speedValue } from './units';
+import { speedText, speedUnit, speedValue } from './units';
 
 const STATUS: Record<Exclude<PoliceMode, 'idle'>, { key: TextKey; icon: IconName }> = {
   pursuit: { key: 'status.pursuit', icon: 'eye' },
@@ -34,6 +37,10 @@ export class Hud {
   private readonly statusHint: HTMLElement;
   private readonly statusBar: HTMLElement;
   private readonly icons = new Map<PoliceMode, SVGSVGElement>();
+  /** Une patrouille ordinaire regarde le joueur : ce qu'il faut faire pour qu'elle le laisse passer. */
+  private readonly eye: HTMLElement;
+  private readonly eyeTitle: HTMLElement;
+  private readonly eyeRule: HTMLElement;
   private readonly level: HTMLElement;
   private readonly levelText: HTMLElement;
   private readonly speed: HTMLElement;
@@ -52,6 +59,8 @@ export class Hud {
   private readonly cueText: HTMLElement;
   private radioLeft = 0;
   private noticeLeft = 0;
+  /** Le conseil reste un peu après que la patrouille a tourné la tête : il ne clignote pas. */
+  private eyeLeft = 0;
   private speedIn = 0;
   private readonly unsubscribe: () => void;
 
@@ -70,6 +79,13 @@ export class Hud {
     const bars = el('span', 'level-bars', this.level);
     for (let i = 0; i < 3; i++) el('i', '', bars);
     this.levelText = el('b', '', this.level);
+
+    this.eye = el('div', 'patrol-eye', this.root);
+    this.eye.setAttribute('role', 'status');
+    icon('eye', this.eye);
+    const rule = el('span', '', this.eye);
+    this.eyeTitle = el('b', '', rule);
+    this.eyeRule = el('small', '', rule);
 
     this.mapBox = el('div', 'map-box', this.root);
     this.minimap = new Minimap(map);
@@ -110,6 +126,8 @@ export class Hud {
   translate(): void {
     setText(this.arrestText, t('hud.arrest'));
     setText(this.unit, speedUnit());
+    setText(this.eyeTitle, t('eye.title'));
+    setText(this.eyeRule, t('eye.rule', { v: speedText(PATROL.limit / 3.6) }));
   }
 
   show(visible: boolean): void {
@@ -119,7 +137,7 @@ export class Hud {
   /** `guided` : première fuite, où les aides remplacent le signal du départ. */
   reset(guided = false): void {
     setData(this.root, 'guided', guided ? '1' : '0');
-    this.radioLeft = this.noticeLeft = this.speedIn = 0;
+    this.radioLeft = this.noticeLeft = this.speedIn = this.eyeLeft = 0;
     setData(this.radio, 'on', '0');
     setData(this.notice, 'on', '0');
     this.hint.show(null);
@@ -147,6 +165,7 @@ export class Hud {
     const { police } = run;
     this.minimap.update(view, dt, time);
     this.updateStatus(run);
+    this.updateEye(run, dt);
     setData(this.level, 'level', String(police.level));
     setText(this.levelText, t('hud.level', { n: police.level }));
 
@@ -171,6 +190,16 @@ export class Hud {
     if (this.radioLeft > 0 && (this.radioLeft -= dt) <= 0) this.radio.dataset.on = '0';
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.dataset.on = '0';
     this.updateCue(run);
+  }
+
+  private updateEye(run: Run, dt: number): void {
+    const eye: Eye = run.ended ? 'none' : run.beat.eye;
+    this.eyeLeft = eye === 'none' ? Math.max(0, this.eyeLeft - dt) : HUD.eyeTime;
+    const shown = this.eyeLeft > 0 && run.police.mode !== 'pursuit';
+    setData(this.eye, 'on', shown ? '1' : '0');
+    setData(this.eye, 'eye', eye);
+    // Le compteur rougit : c'est lui qu'il faut faire baisser.
+    setData(this.speed, 'over', shown && tooFast(run.car.speed) ? '1' : '0');
   }
 
   private updateStatus(run: Run): void {

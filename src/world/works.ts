@@ -46,6 +46,7 @@ export function buildTunnel(c: CityBuilder): void {
   for (const s of [-1, 1]) {
     const inner = z + s * half;
     const outer = z + s * (half + 0.32);
+    c.prop('bollardQuay', TUNNEL.bollard[0], z + s * (half + 0.6 + TUNNEL.bollard[1]), 0, 1, 0x2d3236);
     c.wallBlock(xw, inner, xe, inner + s, -TUNNEL.depth - 1, TUNNEL.ceiling + 0.4);
     for (const [a, b] of [[west, xw], [xe, east]]) {
       const n = Math.ceil((b - a) / 24);

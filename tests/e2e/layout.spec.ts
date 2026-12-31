@@ -23,11 +23,17 @@ const faults = (page: Page): Promise<string[]> => page.evaluate(() => {
   if (!screen) return ['aucun écran'];
   const out: string[] = [];
   const list = [...screen.querySelectorAll<HTMLElement>('button, input')].filter((e) => e.offsetParent !== null);
-  const boxes = list.map((e) => ({ e, r: e.getBoundingClientRect(), name: (e.textContent || e.getAttribute('aria-label') || e.className).trim() }));
-  for (const { e, r, name } of boxes) {
+  // `v` : partie visible. Un bouton d'une colonne qui défile s'arrête au bord de sa fenêtre.
+  const boxes = list.map((e) => {
+    const r = e.getBoundingClientRect();
+    const pane = e.closest('.side-body')?.getBoundingClientRect() ?? { top: -Infinity, bottom: Infinity };
+    const v = { left: r.left, right: r.right, top: Math.max(r.top, pane.top), bottom: Math.max(pane.top, Math.min(r.bottom, pane.bottom)) };
+    return { e, r, v, name: (e.textContent || e.getAttribute('aria-label') || e.className).trim() };
+  });
+  for (const { e, r, v, name } of boxes) {
     // Une liste qui défile a toujours des cases hors de sa fenêtre.
     const scrolls = e.closest('.scroller') !== null;
-    if (!scrolls && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) out.push(`hors écran : ${name}`);
+    if (!scrolls && (v.left < -0.5 || v.top < -0.5 || v.right > innerWidth + 0.5 || v.bottom > innerHeight + 0.5)) out.push(`hors écran : ${name}`);
     // Les touches à changer ne se montrent qu'au clavier : on les clique à la souris.
     if (!e.matches('.mark, .bindings .keycap') && (r.height < 47.5 || r.width < 47.5)) out.push(`trop petit : ${name} ${Math.round(r.width)}×${Math.round(r.height)}`);
     if (e.scrollWidth > e.clientWidth + 1 && !e.classList.contains('mark')) out.push(`texte trop long : ${name}`);
@@ -38,7 +44,7 @@ const faults = (page: Page): Promise<string[]> => page.evaluate(() => {
   }
   for (const a of boxes) for (const b of boxes) {
     if (a === b || a.e.classList.contains('mark') || b.e.classList.contains('mark') || a.e.closest('.lesson') || b.e.closest('.lesson') || a.e.closest('.scroller') || b.e.closest('.scroller')) continue;
-    if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`chevauchement : ${a.name} / ${b.name}`);
+    if (a.v.left < b.v.right - 1 && b.v.left < a.v.right - 1 && a.v.top < b.v.bottom - 1 && b.v.top < a.v.bottom - 1) out.push(`chevauchement : ${a.name} / ${b.name}`);
   }
   // Un texte libre ne passe pas sous un bouton et ne sort pas de l'écran.
   for (const t of screen.querySelectorAll<HTMLElement>('p, dt, dd, h1, h2, .fact, .option-words, .money')) {
@@ -50,7 +56,7 @@ const faults = (page: Page): Promise<string[]> => page.evaluate(() => {
     const q = { left: whole.left, right: whole.right, top: Math.max(whole.top, edge.top), bottom: Math.min(whole.bottom, edge.bottom) };
     if (pane && q.bottom <= q.top) continue;
     if (q.bottom > innerHeight + 1 || q.right > innerWidth + 1) out.push(`texte hors écran : ${t.textContent}`);
-    for (const b of boxes) if (!t.contains(b.e) && !b.e.closest('.lesson, .board, .scroller') && q.left < b.r.right - 2 && b.r.left < q.right - 2 && q.top < b.r.bottom - 2 && b.r.top < q.bottom - 2) out.push(`texte sous un bouton : ${t.textContent} / ${b.name}`);
+    for (const b of boxes) if (!t.contains(b.e) && !b.e.closest('.lesson, .board, .scroller') && q.left < b.v.right - 2 && b.v.left < q.right - 2 && q.top < b.v.bottom - 2 && b.v.top < q.bottom - 2) out.push(`texte sous un bouton : ${t.textContent} / ${b.name}`);
   }
   // CrazyGames : aucun texte sous 11 px dès 800×450.
   if (innerWidth >= 800) for (const t of screen.querySelectorAll<HTMLElement>('*')) {

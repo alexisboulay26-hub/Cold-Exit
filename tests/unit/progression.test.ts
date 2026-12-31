@@ -8,7 +8,7 @@ import { TARGETS, type TargetId } from '../../src/config/targets';
 import { generateContract, storyContract } from '../../src/gameplay/contracts';
 import { freshCondition } from '../../src/gameplay/damage';
 import {
-  assetSlots, claimLevels, dailyMissions, dayOf, hasPerk, levelOf, looksOf, lookLevel, rewardsAt, settleExperience, standing, stepOf, successRate, zoneLevel, zonesOf,
+  assetSlots, claimLevel, dailyMissions, dayOf, hasPerk, levelOf, looksOf, lookLevel, rewardsAt, settleExperience, shelveLevels, standing, stepOf, successRate, zoneLevel, zonesOf,
 } from '../../src/gameplay/experience';
 import { aimEarned, aimReached, objectivesOf } from '../../src/gameplay/objectives';
 import { buyCar, buyUpgrade, claimAtGarage, currentCar, newProgress, repairCost, setLook, settleContract } from '../../src/gameplay/progress';
@@ -18,7 +18,8 @@ import { result } from '../helpers/results';
 const GENERATED = Object.keys(TARGETS) as TargetId[];
 const DAY = '2026-12-31';
 const xpFor = (level: number): number => Array.from({ length: level - 1 }, (_, i) => stepOf(i + 1)).reduce((a, b) => a + b, 0);
-const atLevel = (level: number) => ({ ...newProgress(), xp: xpFor(level) });
+/** Partie arrivée à ce niveau, récompenses récupérées sauf celles de `pending`. */
+const atLevel = (level: number, pending: number[] = []) => ({ ...newProgress(), xp: xpFor(level), paidLevel: level, pending });
 
 describe('route de récompenses', () => {
   it('donne quelque chose à chaque niveau, et chaque élément une seule fois', () => {
@@ -53,6 +54,9 @@ describe('route de récompenses', () => {
     const p = atLevel(lookLevel('azur') - 1);
     expect(setLook(p, 'paint', 'azur')).toBe(false);
     p.xp = xpFor(lookLevel('azur'));
+    expect(shelveLevels(p)).toEqual([lookLevel('azur')]);
+    expect(setLook(p, 'paint', 'azur'), 'atteinte, mais pas encore récupérée').toBe(false);
+    expect(claimLevel(p, lookLevel('azur'))).toBe(true);
     expect(looksOf(p).has('azur')).toBe(true);
     expect(setLook(p, 'paint', 'azur')).toBe(true);
     expect(currentCar(p).look.paint).toBe('azur');
@@ -62,13 +66,20 @@ describe('route de récompenses', () => {
     expect(assetSlots(atLevel(LEVELS.last))).toBe(3);
   });
 
-  it('verse l’argent et les améliorations offertes une seule fois', () => {
-    const p = atLevel(LEVELS.last);
-    const got = claimLevels(p);
-    const money = got.reduce((sum, r) => sum + (r.kind === 'money' ? r.amount : 0), 0);
+  it('laisse le joueur récupérer chaque récompense, une seule fois', () => {
+    const p = { ...newProgress(), xp: xpFor(LEVELS.last) };
+    const levels = shelveLevels(p);
+    expect(levels).toEqual(Array.from({ length: LEVELS.last - 1 }, (_, i) => i + 2));
+    expect(p.pending).toEqual(levels);
+    // Rien n'est versé ni ouvert tant que le joueur n'a rien touché.
+    expect([p.money, p.vouchers, assetSlots(p)]).toEqual([0, 0, 2]);
+    expect([zonesOf(p), [...looksOf(p)], hasPerk(p, 'repair')]).toEqual([[], [], false]);
+    expect(shelveLevels(p)).toEqual([]);
+    const money = levels.flatMap(rewardsAt).reduce((sum, r) => sum + (r.kind === 'money' ? r.amount : 0), 0);
+    for (const n of levels) expect(claimLevel(p, n), `niveau ${n}`).toBe(true);
+    expect([p.money, p.vouchers, p.pending]).toEqual([money, 3, []]);
+    for (const n of [1, 2, LEVELS.last, LEVELS.last + 1]) expect(claimLevel(p, n), `niveau ${n} une deuxième fois`).toBe(false);
     expect(p.money).toBe(money);
-    expect(p.vouchers).toBe(3);
-    expect(claimLevels(p)).toEqual([]);
     p.money = 0;
     expect(buyUpgrade(p, 'tires')).toBe(true);
     expect([p.money, p.vouchers]).toEqual([0, 2]);
@@ -111,7 +122,8 @@ describe('XP d’un contrat', () => {
     const p = newProgress();
     const { xp } = settleContract(p, storyContract(0), result({ wear: 0.3, spotted: 4 }), 'miramar', DAY);
     expect(xp.after.level).toBeGreaterThan(1);
-    expect(xp.rewards.length).toBeGreaterThan(0);
+    expect(xp.gained.length).toBeGreaterThan(0);
+    expect(p.pending).toEqual(xp.gained);
     expect(p.achievements).toContain('first');
     expect(p.xp).toBe(xp.total);
   });

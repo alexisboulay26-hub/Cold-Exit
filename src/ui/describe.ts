@@ -4,7 +4,7 @@ import type { LookId } from '../config/looks';
 import type { HideoutId } from '../config/places';
 import type { AchievementDef, AchievementStat, Reward } from '../config/progression';
 import { TARGETS } from '../config/targets';
-import type { XpLine } from '../gameplay/experience';
+import { rewardsAt, type XpLine } from '../gameplay/experience';
 import type { IconName } from './dom';
 import { formatMoney, formatNumber, formatTime, t } from './i18n';
 import { distanceText, speedText } from './units';
@@ -87,6 +87,13 @@ export function rewardText(r: Reward, long = false): string {
       return t(`reward.perk.${r.perk}`);
   }
 }
+
+/** Tout ce que rapporte un niveau. */
+export const levelRewards = (level: number, long = false): string => rewardsAt(level).map((r) => rewardText(r, long)).join(long ? '. ' : ', ');
+
+/** « 2 récompenses à récupérer », en titre ou en phrase. */
+export const readyText = (n: number): string => (n === 1 ? t('reward.ready1') : t('reward.ready', { n }));
+export const waitingText = (n: number): string => (n === 1 ? t('reward.waiting1') : t('reward.waiting', { n }));
 
 export const xpText = (n: number): string => t('xp.amount', { n: formatNumber(n) });
 

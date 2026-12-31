@@ -1,10 +1,12 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { StreetMemory } from '../../src/ai/memory';
 import { FILTER } from '../../src/config/physics';
-import { PLAYER_CARS } from '../../src/config/vehicles';
 import { escapeSetup } from '../../src/dev/simulate';
 import { CityWorld } from '../../src/gameplay/cityWorld';
 import { Run } from '../../src/gameplay/run';
+import { NODES, TUNNEL } from '../../src/config/city';
+import { PLAYER_CARS } from '../../src/config/vehicles';
 import { driverIntent } from '../../src/input/intent';
 import { initPhysics } from '../../src/physics/world';
 import { buildCity } from '../../src/world/city';
@@ -23,6 +25,23 @@ describe('terrain de jeu', () => {
     const yards = findPockets(world, 25, FILTER.tallWalls);
     const traps = closed.filter((p) => !yards.some((q) => Math.abs(q.area - p.area) < 20 && Math.hypot(q.x - p.x, q.z - p.z) < 2));
     expect(traps.map((p) => `${Math.round(p.area)} m² vers ${Math.round(p.x)}, ${Math.round(p.z)}`)).toEqual([]);
+  });
+
+  it('les trottoirs en cul-de-sac au-dessus de la rampe du tunnel sont fermés aux voitures', () => {
+    const [x] = TUNNEL.bollard;
+    const spec = PLAYER_CARS.pico;
+    const body = new RAPIER.Cuboid(spec.length / 2, 0.3, spec.width / 2);
+    const [, z] = NODES.tw;
+    for (const side of [-1, 1]) {
+      for (let across = 6.1; across <= 7.8; across += 0.05) {
+        let hit = false;
+        world.physics.world.intersectionsWithShape({ x, y: 0.7, z: z + side * across }, { x: 0, y: 0, z: 0, w: 1 }, body, () => {
+          hit = true;
+          return false;
+        });
+        expect(hit, `côté ${side}, à ${across.toFixed(2)} m`).toBe(true);
+      }
+    }
   });
 
   it('la police se lasse d’une longue poursuite, sans effet au début', () => {

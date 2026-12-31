@@ -91,7 +91,7 @@ if (save) {
       await press(`[data-key="page-${id}"]`);
       await shoot(`route-${id}`);
     }
-    await press(back);
+    await press('[data-key="back"]');
     await reach('garage');
   }
   await press('.screen:not([hidden]) .btn-go');

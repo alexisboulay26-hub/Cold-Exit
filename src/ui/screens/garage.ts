@@ -6,10 +6,10 @@ import { looksOf, lookLevel, standing } from '../../gameplay/experience';
 import { needsRepair, repairCost, stockCar, type OwnedCar, type Progress } from '../../gameplay/progress';
 import { ratings, type RatingId } from '../../gameplay/ratings';
 import { tunedSpec, upgradePrice } from '../../gameplay/tuning';
-import { lookName } from '../describe';
+import { lookName, readyText, waitingText } from '../describe';
 import { el, icon } from '../dom';
 import { formatMoney, t, type TextKey } from '../i18n';
-import { button, empty, headline, live, pick, pips, Screen, tr } from '../kit';
+import { badge, button, empty, headline, live, pick, pips, Screen, tr } from '../kit';
 import { levelBar } from '../levelBar';
 
 export interface GarageActions {
@@ -39,6 +39,7 @@ export class GarageScreen extends Screen {
   private notice: (() => string) | null = null;
   /** Panneau « Style » : emplacement choisi, ou `null` quand l'atelier est affiché. */
   private slot: LookSlot | null = null;
+  private readonly route: HTMLElement;
   private readonly bar: HTMLElement;
 
   constructor(parent: Element, actions: GarageActions) {
@@ -53,6 +54,7 @@ export class GarageScreen extends Screen {
     gear.label.className = 'hidden-text';
     const route = button(tools, 'plain', 'route.title', actions.route, 'route');
     route.root.dataset.key = 'route';
+    this.route = route.root;
     route.root.classList.add('btn-route');
     route.label.className = 'hidden-text';
     this.bar = el('span', 'route-level', route.root);
@@ -63,7 +65,8 @@ export class GarageScreen extends Screen {
     this.progress = p;
     this.shown = p.car;
     this.slot = null;
-    this.tell(notice ? () => t(notice) : null);
+    const { length } = p.pending;
+    this.tell(notice || length ? () => [length ? waitingText(length) : '', notice ? t(notice) : ''].join(' ').trim() : null);
     this.draw();
   }
 
@@ -89,7 +92,13 @@ export class GarageScreen extends Screen {
     if (!p) return;
     const owned = p.cars[this.shown];
     empty(this.bar);
-    levelBar(this.bar, standing(p.xp));
+    const level = levelBar(this.bar, standing(p.xp));
+    const { length } = p.pending;
+    this.route.dataset.ready = length ? '1' : '0';
+    if (length) {
+      tr(el('span', 'ready', level), 'route.ready');
+      badge(this.bar, length, () => readyText(length));
+    }
     if (this.slot && owned) return this.drawStyle(p, owned, this.slot);
     this.slot = null;
     this.drawCaption(owned ?? stockCar);

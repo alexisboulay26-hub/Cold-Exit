@@ -1,4 +1,5 @@
 import { AiDriver, type Mover } from '../ai/driver';
+import { PATROL } from '../config/patrol';
 import { FILTER } from '../config/physics';
 import type { Run } from '../gameplay/run';
 import { driverIntent, type DriverIntent } from '../input/intent';
@@ -98,7 +99,7 @@ export class Bot {
       return;
     }
     // Vers la planque, on arrive assez lentement pour tourner devant la porte.
-    this.driver.orders.maxSpeed = this.goal === 'home' ? Math.max(5, Math.sqrt(9 * Math.max(0, this.driver.remaining - 7))) : 60;
+    this.driver.orders.maxSpeed = Math.min(this.goal === 'home' ? Math.max(5, Math.sqrt(9 * Math.max(0, this.driver.remaining - 7))) : 60, this.behave());
     this.driver.follow(dt, run.movers);
     this.slip(dt);
   }
@@ -226,6 +227,12 @@ export class Bot {
     const arm = n.arms[0];
     const e = world.graph.edges[arm.edge];
     this.go(arm.edge, arm.dir > 0 ? 0.5 : e.length - 0.5);
+  }
+
+  /** Personne ne le poursuit : comme un joueur, il reste sous la limite tant qu'une patrouille est en vue. */
+  private behave(): number {
+    const { run } = this;
+    return run.police.mode !== 'pursuit' && run.beat.eye !== 'none' ? (PATROL.limit - 3) / 3.6 : Infinity;
   }
 
   /** Une voiture de police est tout près. */

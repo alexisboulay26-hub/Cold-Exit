@@ -40,26 +40,25 @@ export const levelOf = (p: Progress): number => standing(p.xp).level;
 /** Récompenses d'un niveau. Après la route, chaque niveau rapporte encore de l'argent. */
 export const rewardsAt = (level: number): readonly Reward[] => ROUTE[level] ?? (level > LEVELS.last ? [{ kind: 'money', amount: LEVELS.beyondPay }] : []);
 
-/** Récompenses permanentes déjà atteintes. */
-function* reached(p: Progress): Generator<Reward> {
-  const level = Math.min(levelOf(p), LEVELS.last);
-  for (let n = 2; n <= level; n++) yield* rewardsAt(n);
+/** Récompenses déjà récupérées par le joueur. */
+function* claimed(p: Progress): Generator<Reward> {
+  for (let n = 2; n <= Math.min(p.paidLevel, LEVELS.last); n++) if (!p.pending.includes(n)) yield* rewardsAt(n);
 }
 
 export function zonesOf(p: Progress): ZoneId[] {
   const out: ZoneId[] = [];
-  for (const r of reached(p)) if (r.kind === 'zone') out.push(r.zone);
+  for (const r of claimed(p)) if (r.kind === 'zone') out.push(r.zone);
   return out;
 }
 
 export function looksOf(p: Progress): Set<LookId> {
   const out = new Set<LookId>();
-  for (const r of reached(p)) if (r.kind === 'look') for (const id of r.ids) out.add(id);
+  for (const r of claimed(p)) if (r.kind === 'look') for (const id of r.ids) out.add(id);
   return out;
 }
 
 export function hasPerk(p: Progress, perk: PerkId): boolean {
-  for (const r of reached(p)) if (r.kind === 'perk' && r.perk === perk) return true;
+  for (const r of claimed(p)) if (r.kind === 'perk' && r.perk === perk) return true;
   return false;
 }
 
@@ -73,18 +72,25 @@ export function levelFor(wanted: (r: Reward) => boolean): number {
 export const zoneLevel = (zone: ZoneId): number => levelFor((r) => r.kind === 'zone' && r.zone === zone);
 export const lookLevel = (id: LookId): number => levelFor((r) => r.kind === 'look' && r.ids.includes(id));
 
-/** Verse une seule fois l'argent et les bons des niveaux atteints. Renvoie toutes les récompenses des niveaux gagnés. */
-export function claimLevels(p: Progress): Reward[] {
-  const out: Reward[] = [];
+/** Met de côté les récompenses des niveaux qui viennent d'être atteints : c'est au joueur de les récupérer. Renvoie ces niveaux. */
+export function shelveLevels(p: Progress): number[] {
+  const out: number[] = [];
   const level = levelOf(p);
-  while (p.paidLevel < level) {
-    for (const r of rewardsAt(++p.paidLevel)) {
-      if (r.kind === 'money') p.money += r.amount;
-      else if (r.kind === 'voucher') p.vouchers += r.count;
-      out.push(r);
-    }
-  }
+  while (p.paidLevel < level) out.push(++p.paidLevel);
+  p.pending.push(...out);
   return out;
+}
+
+/** Le joueur récupère la récompense d'un niveau : argent et bons sont versés, le reste s'ouvre. `false` s'il n'y a rien à prendre. */
+export function claimLevel(p: Progress, level: number): boolean {
+  const i = p.pending.indexOf(level);
+  if (i < 0) return false;
+  p.pending.splice(i, 1);
+  for (const r of rewardsAt(level)) {
+    if (r.kind === 'money') p.money += r.amount;
+    else if (r.kind === 'voucher') p.vouchers += r.count;
+  }
+  return true;
 }
 
 // --- taux de réussite -------------------------------------------------------------------
@@ -178,8 +184,8 @@ export interface XpReport {
   total: number;
   before: Standing;
   after: Standing;
-  /** Récompenses des niveaux gagnés à l'instant. */
-  rewards: Reward[];
+  /** Niveaux gagnés à l'instant : leurs récompenses attendent le joueur. */
+  gained: number[];
   objectives: { aim: Objective; reached: boolean }[];
 }
 
@@ -246,5 +252,5 @@ export function settleExperience(p: Progress, c: Contract, r: RunResult, hideout
   p.xp += lines.reduce((sum, l) => sum + l.xp, 0);
   // Un succès peut faire passer un niveau, mais jamais en débloquer un autre : un seul passage suffit.
   for (const a of claimAchievements(p)) lines.push({ kind: 'achievement', xp: a.xp, id: a.id });
-  return { rate, lines, total: lines.reduce((sum, l) => sum + l.xp, 0), before, after: standing(p.xp), rewards: claimLevels(p), objectives };
+  return { rate, lines, total: lines.reduce((sum, l) => sum + l.xp, 0), before, after: standing(p.xp), gained: shelveLevels(p), objectives };
 }

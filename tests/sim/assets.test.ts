@@ -28,10 +28,10 @@ const still = driverIntent();
 still.handbrake = 1;
 
 /** Fuite prête à partir, avec les atouts demandés. */
-function start(assets: AssetId[], rank = 2, skill = 1): Run {
+function start(assets: AssetId[], rank = 2, skill = 1, pressure = 0): Run {
   const b = brief(world.graph, world.city, { ...storyContract(rank), skill }, []);
   const choice = { ...defaultChoice(b), assets };
-  const run = new Run(world, planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory: new StreetMemory(world.graph.edges.length), watched: [] }, 'atouts'));
+  const run = new Run(world, planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory: new StreetMemory(world.graph.edges.length), watched: [], pressure }, 'atouts'));
   // L'attente d'abord, sans toucher à rien.
   while (run.phase === 'wait') run.step(DT, still);
   return run;
@@ -132,7 +132,7 @@ describe('atouts', () => {
   it('« Scanner » : un barrage se voit au moins 5 s avant son annonce', () => {
     const leads: number[] = [];
     for (let k = 0; k < 8 && leads.length < 1; k++) {
-      const run = start(['scanner'], 5);
+      const run = start(['scanner'], 5, 1, 0.6);
       const bot = new Bot(run, 0.95, new Rng(`scanner-${k}`));
       let planned = -1;
       run.police.events.on('radio', ({ code }) => {

@@ -1,3 +1,4 @@
+import { PATROL } from '../config/patrol';
 import { ALERT, DISPATCH, MEMORY, PERCEPTION, POLICE_THINK, ROADBLOCK, SEARCH, SPAWN, TACTICS, UNIT } from '../config/police';
 import { TRAFFIC } from '../config/traffic';
 import { POLICE_CARS } from '../config/vehicles';
@@ -10,6 +11,7 @@ import { roadPoint, sample, type RoadEdge, type RoadGraph } from '../world/graph
 import { ArrestGauge } from './arrest';
 import type { Mover } from './driver';
 import type { StreetMemory } from './memory';
+import { Offences, type Offence } from './offences';
 import { inSight, sightRange, type Visibility } from './perception';
 import { Prediction } from './prediction';
 import { layoutBlock, onSpikes, roadblockScore, type Spikes } from './roadblock';
@@ -19,7 +21,7 @@ import { PoliceUnit, type Contact, type UnitState, type UnitWorld } from './unit
 /** Situation d'ensemble : avant l'alarme, recherche, poursuite, joueur semé. */
 export type PoliceMode = 'idle' | 'search' | 'pursuit' | 'lost';
 
-export type RadioCode = 'alarm' | 'witness' | 'spotted' | 'again' | 'lostSight' | 'level2' | 'level3' | 'roadblock' | 'escaped' | 'heard' | 'delayed' | 'stolen';
+export type RadioCode = 'alarm' | 'witness' | 'spotted' | 'again' | 'lostSight' | 'level2' | 'level3' | 'roadblock' | 'escaped' | 'heard' | 'delayed' | 'stolen' | Offence | 'joined';
 export type Compass = 'north' | 'south' | 'east' | 'west';
 
 export interface RadioMessage {
@@ -37,6 +39,18 @@ export interface PoliceEvents {
   learned: { edge: number };
   /** Une unité vient d'entrer en scène, loin et hors de vue. */
   deployed: { unit: number; x: number; y: number; z: number; yaw: number; distance: number };
+  /** Une patrouille ordinaire vient de voir une infraction : l'unité `unit` prend la place de sa voiture `car`. */
+  joined: { unit: number; car: object; offence: Offence };
+}
+
+/** Moyens de la police pour ce contrat : unités en plus à chaque niveau, puis facteurs de durée ou de vitesse. */
+export interface Force {
+  units: number;
+  hidden: number;
+  growth: number;
+  arrest: number;
+  /** Répit entre deux barrages. */
+  blocks: number;
 }
 
 /** Ce dont la police a besoin du monde. */
@@ -115,11 +129,15 @@ export class Police implements UnitWorld {
   witnesses = true;
   /** Le joueur est vu en ce moment par au moins une unité. */
   seen = false;
+  /** Infractions du joueur : la seule chose qui fait réagir un équipage qui ne le cherche pas. */
+  readonly offences = new Offences();
   /** Écarte la circulation d'un lieu (rayon vidé, rayon à libérer). `false` : la place est prise. */
   vacate: (x: number, z: number, radius: number, must: number) => boolean = () => true;
   /** Barrage en préparation : connu du scanner avant l'annonce. */
   planned: { edge: number; x: number; z: number; wait: number } | null = null;
 
+  private more = 0;
+  private blockPace = 1;
   private readonly ground: PoliceGround;
   private readonly player: Vehicle;
   private readonly playerMover: Mover;
@@ -140,6 +158,10 @@ export class Police implements UnitWorld {
   private sinceAlarm = 0;
   /** Une unité a vu la voiture au moins une fois depuis l'alarme. */
   private met = false;
+  /** Patrouilles ordinaires entrées dans la poursuite, en plus des unités du niveau. */
+  private joined = 0;
+  /** Infraction qui vient de trahir le joueur, dite à la radio. */
+  private cause: Offence | null = null;
 
   constructor(ground: PoliceGround, player: Vehicle, playerMover: Mover, memory: StreetMemory, rng: Rng) {
     this.ground = ground;
@@ -166,6 +188,20 @@ export class Police implements UnitWorld {
     return this.baseSkill * (1 - loss * clamp01((this.chased - from) / (full - from)));
   }
 
+  /** Moyens accordés pour ce contrat, avant `begin`. */
+  set force(f: Force) {
+    this.more = f.units;
+    this.blockPace = f.blocks;
+    this.zone.needed = SEARCH.hiddenTime * f.hidden;
+    this.zone.growth = SEARCH.growth * f.growth;
+    this.gauge.pace = f.arrest;
+  }
+
+  /** Unités à engager au niveau d'alerte courant. */
+  private get wanted(): number {
+    return Math.min(this.units.length, ALERT.units[this.level - 1] + this.more);
+  }
+
   get wet(): boolean {
     return this.physics.wet;
   }
@@ -174,7 +210,7 @@ export class Police implements UnitWorld {
 
   /** Temps à passer encore hors de vue pour semer la police (s), une fois sorti de la zone. */
   get hideLeft(): number {
-    const seen = SEARCH.hiddenTime - this.zone.hidden;
+    const seen = this.zone.needed - this.zone.hidden;
     return Math.max(0, this.met ? seen : Math.max(seen, SEARCH.firstFor - this.sinceAlarm));
   }
 
@@ -197,9 +233,12 @@ export class Police implements UnitWorld {
     this.graph.nearest(target.x, target.y, target.z, this.playerRoad);
     Object.assign(c, { x: target.x, y: target.y, z: target.z, vx: 0, vz: 0, yaw: 0, edge: this.playerRoad.edge, s: this.playerRoad.s, dir: 0, age: 0, known: true });
     this.prediction.update(c.edge, c.s, 0, this.passable);
-    const count = ALERT.units[level - 1];
+    const count = this.wanted;
+    // Les unités en plus sont des voitures d'interception : elles viennent de la fin de la liste.
+    const base = ALERT.units[level - 1];
+    const crew = this.units.map((_, i) => this.units[i < base || i >= count ? i : this.units.length - 1 - (i - base)]);
     let used = 0;
-    for (const w of watched) if (used < count && this.placeWatcher(this.units[used], w)) used++;
+    for (const w of watched) if (used < count && this.placeWatcher(crew[used], w)) used++;
     const rest = count - used;
     const byMemory = Math.floor(rest * MEMORY.patrolShare);
     const max = this.bestRoute(SPAWN.patrolMin, SPAWN.patrolMax);
@@ -217,7 +256,7 @@ export class Police implements UnitWorld {
         this.graph.at(this.graph.edges[spot.edge], spot.s, s0);
         covered.push(Math.atan2(s0.x - c.x, s0.z - c.z));
       }
-      const unit = this.units[used + i];
+      const unit = crew[used + i];
       if (spot) this.deploy(unit, spot, 'patrol', 0);
       unit.holding = true;
     }
@@ -322,7 +361,14 @@ export class Police implements UnitWorld {
     for (const u of this.units) {
       if (!u.active || (this.step + u.id) % n !== 0) continue;
       u.think(dt * n);
-      u.sees = this.sees(u);
+      const sight = this.inView(u.car.pos, u.car.yaw + u.gaze);
+      if (this.knows(u)) {
+        u.watch.reset();
+        u.sees = sight;
+      } else {
+        u.sees = u.watch.update(sight, this.offences.current, dt * n);
+        if (u.sees) this.cause = this.offences.current;
+      }
     }
     this.observe(dt);
     this.situation(dt);
@@ -351,11 +397,18 @@ export class Police implements UnitWorld {
 
   // --- perception ---------------------------------------------------------------
 
-  /** L'unité voit-elle le joueur ? Portée, cône, puis trois rayons vers sa voiture. */
-  private sees(u: PoliceUnit): boolean {
+  /**
+   * L'équipage connaît-il la voiture recherchée ? Oui s'il est lancé à ses trousses, gyrophare allumé, ou s'il surveille
+   * une planque. Une fois le joueur semé, chacun retourne en patrouille et ne réagit plus qu'à une infraction.
+   */
+  knows(u: PoliceUnit): boolean {
+    return this.mode !== 'lost' || u.watcher || u.state.is('alert', 'pursuit');
+  }
+
+  /** Voit-on le joueur depuis une voiture de police placée là ? Portée, cône, puis trois rayons vers sa voiture. */
+  inView(pos: { x: number; y: number; z: number }, gaze: number): boolean {
     const p = this.player;
-    const { pos } = u.car;
-    if (!inSight(pos.x, pos.z, u.car.yaw + u.gaze, p.pos.x, p.pos.z, sightRange(this.visibility))) return false;
+    if (!inSight(pos.x, pos.z, gaze, p.pos.x, p.pos.z, sightRange(this.visibility))) return false;
     const y = pos.y + PERCEPTION.eye;
     const ty = p.pos.y + PERCEPTION.target;
     if (this.physics.lineOfSight(pos.x, y, pos.z, p.pos.x, ty, p.pos.z)) return true;
@@ -444,7 +497,8 @@ export class Police implements UnitWorld {
     if (this.witnessIn <= 0) this.witness();
     this.visibility.disguised = this.falsePlates && this.mode === 'search';
     if (this.seen && this.mode !== 'pursuit') {
-      const again = this.mode === 'lost';
+      const code = this.cause ?? (this.mode === 'lost' ? 'again' : 'spotted');
+      this.cause = null;
       this.met = true;
       this.witnessIn = Infinity;
       this.zone.stop();
@@ -454,7 +508,7 @@ export class Police implements UnitWorld {
         u.watcher = false;
         u.state.go('pursuit');
       }
-      this.say(again ? 'again' : 'spotted', c.edge, compass(c.vx, c.vz));
+      this.say(code, c.edge, compass(c.vx, c.vz));
     } else if (this.mode === 'pursuit') {
       this.pursuitTime += dt;
       this.chased += dt;
@@ -471,6 +525,7 @@ export class Police implements UnitWorld {
       if (result === 'abandoned' || (result === 'escaped' && this.hideLeft <= 0)) {
         this.zone.stop();
         this.setMode('lost');
+        this.joined = 0;
         this.planned = null;
         this.dismissBlocks();
         for (const u of this.units) {
@@ -515,6 +570,48 @@ export class Police implements UnitWorld {
     this.dismissBlocks();
     this.events.emit('level', { level: 1 });
     this.say('stolen', edge);
+  }
+
+  // --- patrouilles ordinaires ------------------------------------------------------
+
+  /**
+   * Une patrouille ordinaire vient de voir une infraction : elle se lance à la poursuite du joueur, de l'endroit exact où elle
+   * est. Renvoie son unité, ou `null` si la poursuite compte déjà assez de monde.
+   */
+  join(from: Mover, offence: Offence): PoliceUnit | null {
+    if (this.mode === 'idle' || this.joined >= PATROL.join) return null;
+    const patrol = (u: PoliceUnit): boolean => u.car.spec.id === 'patrol' && !u.state.is('roadblock');
+    const u = this.units.find((o) => o.car.spec.id === 'patrol' && !o.active) ?? this.idlest(patrol);
+    if (!u) return null;
+    const { pos, vel, yaw } = from;
+    u.deploy(pos.x, pos.y, pos.z, yaw, Math.max(0, vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw)), 'pursuit');
+    u.sees = true;
+    this.joined++;
+    this.events.emit('joined', { unit: u.id, car: from, offence });
+    if (this.mode === 'pursuit') {
+      const r = this.graph.nearest(pos.x, pos.y, pos.z, roadPoint());
+      this.say('joined', r.edge);
+    } else this.cause = offence;
+    return u;
+  }
+
+  /** Une patrouille qui ne peut pas poursuivre signale l'infraction : le central envoie ses unités sur place. */
+  tip(offence: Offence): void {
+    if (this.mode !== 'lost' && this.mode !== 'search') return;
+    this.locatePlayer();
+    const c = this.contact;
+    this.zone.start(c.x, c.z, 0);
+    this.visited.fill(-1e6);
+    this.setMode('search');
+    let slot = 0;
+    for (const u of this.units) {
+      if (!u.active || u.watcher || u.state.is('roadblock', 'pursuit')) continue;
+      u.slot = slot++;
+      if (u.state.is('return', 'patrol')) u.state.go('alert');
+      u.sendTo(c.edge, c.s);
+    }
+    this.orderIn = 0;
+    this.say(offence, c.edge, compass(c.vx, c.vz));
   }
 
   /** Choc violent entre le joueur et une voiture de police. */
@@ -726,6 +823,11 @@ export class Police implements UnitWorld {
     this.taken.clear();
     for (const u of this.units) {
       if (!u.active || u.watcher || u.state.is('roadblock')) continue;
+      // Partie voir un bruit : elle va d'abord sur place, puis rentre.
+      if (u.state.is('alert')) {
+        if (!u.arrived) continue;
+        u.state.go('return');
+      }
       if (u.goalNode >= 0 && !u.arrived) {
         this.taken.add(u.goalNode);
         continue;
@@ -834,7 +936,7 @@ export class Police implements UnitWorld {
 
   /** Amène les renforts du niveau courant, une unité par ordre, et renvoie celles de trop. */
   private fill(): void {
-    const wanted = ALERT.units[this.level - 1];
+    const wanted = Math.min(this.units.length, this.wanted + this.joined);
     // Alerte retombée : les renforts quittent la scène un par un, hors de vue.
     if (this.activeCount > wanted) this.idlest()?.retire();
     if (this.mode === 'lost' || this.fillWait > 0 || this.activeCount >= wanted) return;
@@ -850,12 +952,12 @@ export class Police implements UnitWorld {
   }
 
   /** Unité la plus éloignée du joueur, que personne ne verra quitter la scène. */
-  private idlest(): PoliceUnit | null {
+  private idlest(fits: (u: PoliceUnit) => boolean = () => true): PoliceUnit | null {
     const p = this.player.pos;
     let far: PoliceUnit | null = null;
     let best: number = SPAWN.minDistance;
     for (const u of this.units) {
-      if (!u.active || u.sees || u.watcher) continue;
+      if (!u.active || u.sees || u.watcher || !fits(u)) continue;
       const { pos, yaw } = u.car;
       const d = Math.hypot(pos.x - p.x, pos.z - p.z);
       if (d < best || this.visibleToPlayer(pos.x, pos.y, pos.z, yaw)) continue;
@@ -913,7 +1015,7 @@ export class Police implements UnitWorld {
       const free = this.freeUnits();
       // Le joueur a changé de route entre-temps, ou il arrive déjà : on renonce et on recommence.
       if (this.mode !== 'pursuit' || free.length < 2 || this.prediction.edges[edge] <= 0) this.blockIn = DISPATCH.roadblock.changed;
-      else if (this.buildBlock(edge, free[0], free[1])) this.blockIn = ROADBLOCK.cooldown;
+      else if (this.buildBlock(edge, free[0], free[1])) this.blockIn = ROADBLOCK.cooldown * this.blockPace;
       else this.blockIn = DISPATCH.roadblock.failed;
       return;
     }

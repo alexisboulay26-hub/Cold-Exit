@@ -79,7 +79,7 @@ describe('préparation d’un contrat', () => {
     expect(far.length).toBeGreaterThan(0);
     const memory = new StreetMemory(city.graph.edges.length);
     for (const { b, h } of far) {
-      const run = planRun(b, { ...defaultChoice(b), hideout: h.id, assets: ['gate'] }, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [] }, 'x');
+      const run = planRun(b, { ...defaultChoice(b), hideout: h.id, assets: ['gate'] }, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [], pressure: 0.5 }, 'x');
       expect(run.assets.gate, `${b.contract.target} vers ${h.id}`).toBeNull();
     }
   });
@@ -88,10 +88,10 @@ describe('préparation d’un contrat', () => {
     const [b] = briefings;
     const choice = { ...defaultChoice(b), post: 2, hideout: b.hideouts[2].id, assets: ASSETS.map((a) => a.id), relay: 0 };
     const memory = new StreetMemory(city.graph.edges.length);
-    const run = planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [] }, 'x');
+    const run = planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [], pressure: 0.5 }, 'x');
     expect(run).toMatchObject({ hideout: choice.hideout, wait: b.posts[2].wait, witnesses: false, start: b.posts[2].pose });
     expect(run.assets).toEqual({ scanner: true, gate: b.hideouts[2].gate.id, fakeAlert: true, falsePlates: true, relay: b.relays[0].pose });
-    const bare = planRun(b, defaultChoice(b), { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [] }, 'x');
+    const bare = planRun(b, defaultChoice(b), { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [], pressure: 0.5 }, 'x');
     expect(bare.assets).toEqual({ scanner: false, gate: null, fakeAlert: false, falsePlates: false, relay: null });
   });
 

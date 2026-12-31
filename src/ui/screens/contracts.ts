@@ -1,5 +1,6 @@
 import type { Contract } from '../../config/contracts';
 import { objectivesOf } from '../../gameplay/objectives';
+import { pressureWord } from '../../gameplay/pressure';
 import { contractDistrict, contractName, contractPitch, goalText, SKY_ICON, skyText, xpText } from '../describe';
 import { el, icon } from '../dom';
 import { formatMoney, t } from '../i18n';
@@ -19,6 +20,7 @@ export class ContractsScreen extends Screen {
   private readonly panel: HTMLElement;
   private contracts: Contract[] = [];
   private money = 0;
+  private pressure = 0;
   private chosen = 0;
 
   constructor(parent: Element, actions: ContractsActions) {
@@ -28,9 +30,11 @@ export class ContractsScreen extends Screen {
     this.panel = el('div', 'panel', this.root);
   }
 
-  fill(contracts: Contract[], money: number, chosen = 0): void {
+  /** `pressure` : moyens que la police met dans les contrats du moment, de 0 à 1. */
+  fill(contracts: Contract[], money: number, pressure: number, chosen = 0): void {
     this.contracts = contracts;
     this.money = money;
+    this.pressure = pressure;
     this.chosen = chosen;
     this.draw();
   }
@@ -75,6 +79,7 @@ export class ContractsScreen extends Screen {
       if (extra) live(el('b', '', li), extra);
     };
     line(SKY_ICON[contract.time], () => `${skyText(contract)}. ${contractDistrict(contract)}`);
+    line('cuffs', () => `${t(`contracts.pressure.${pressureWord(this.pressure)}`)}, ${t('contracts.pressure.note')}`);
     const { rule, goal } = contract;
     if (rule) line('alert', () => t(`rule.${rule}`));
     if (goal) line('star', () => goalText(goal), () => `+${t('unit.percent', { n: Math.round(goal.bonus * 100) })}`);

@@ -4,6 +4,7 @@ import type { Contract } from '../config/contracts';
 import type { GateId, HideoutId } from '../config/places';
 import { WALKERS } from '../config/people';
 import { MEMORY } from '../config/police';
+import { PRESSURE } from '../config/pressure';
 import { POSTS, RELAYS, TARGETS, type CurbSpot, type RelayId } from '../config/targets';
 import { CITY, ROAD_TYPES } from '../config/city';
 import { TRAFFIC } from '../config/traffic';
@@ -15,6 +16,7 @@ import { terrainHeight } from '../world/terrain';
 import { roadPoint, sample, type RoadEdge, type RoadGraph, type RouteStep } from '../world/graph';
 import { crewPath, type CrewPath } from './crew';
 import type { CarCondition } from './damage';
+import { effect, forceOf } from './pressure';
 import { noAssets, type Pose, type RunSetup } from './run';
 
 /** Point d'une rue décrite de nœud à nœud, quel que soit le sens interne de l'arête. */
@@ -242,7 +244,7 @@ export const assetLimit = (c: Contract, slots: number = MAX_ASSETS): number => (
 export function planRun(
   b: Briefing, choice: Choice,
   car: { spec: VehicleSpec; condition: CarCondition },
-  police: { memory: StreetMemory; watched: readonly HideoutId[] },
+  police: { memory: StreetMemory; watched: readonly HideoutId[]; pressure: number },
   seed: string,
   crowd: { traffic: number; people: number } = { traffic: TRAFFIC.max, people: WALKERS.max },
 ): RunSetup {
@@ -256,8 +258,9 @@ export function planRun(
     hideout: choice.hideout,
     watched: police.watched,
     level: c.level,
-    ramp: c.ramp,
-    skill: c.skill,
+    ramp: c.ramp * effect('ramp', police.pressure),
+    skill: Math.min(PRESSURE.skillMax, c.skill + effect('skill', police.pressure)),
+    force: forceOf(police.pressure),
     night: c.time === 'night',
     lights: c.time !== 'day' || c.rain,
     rain: c.rain,
@@ -275,6 +278,7 @@ export function planRun(
     crew: post.crew,
     loot: TARGETS[c.target].loot,
     ...crowd,
+    patrols: Math.round(effect('patrols', police.pressure)),
     seed,
     memory: police.memory,
   };

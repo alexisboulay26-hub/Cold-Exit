@@ -1,10 +1,11 @@
 import type { Remembered } from '../../ai/memory';
 import type { Contract } from '../../config/contracts';
+import { rewardsAt } from '../../gameplay/experience';
 import { aimReached } from '../../gameplay/objectives';
 import type { Settlement } from '../../gameplay/progress';
 import type { RunResult } from '../../gameplay/run';
 import type { CityMap } from '../cityMap';
-import { contractName, goalText, hideoutName, REWARD_ICON, rewardText, xpLineText, xpText } from '../describe';
+import { contractName, goalText, hideoutName, levelRewards, readyText, REWARD_ICON, xpLineText, xpText } from '../describe';
 import { el, icon, type IconName } from '../dom';
 import { formatMoney, formatTime, t, type TextKey } from '../i18n';
 import { button, empty, fact, live, Screen, tr } from '../kit';
@@ -31,6 +32,9 @@ export interface Outcome {
   /** Récompense proposée contre une vidéo, puis ce qu'elle a donné : `none` si elle n'est pas allée au bout. */
   offer: Offer | null;
   reward: Offer | 'none' | null;
+  /** Niveaux dont la récompense attend le joueur, et ceux qu'il vient de récupérer ici. */
+  pending: number[];
+  taken: number[];
 }
 
 export interface ResultActions {
@@ -38,6 +42,8 @@ export interface ResultActions {
   replan(): void;
   next(): void;
   reward(): void;
+  /** Récupère la récompense d'un niveau. */
+  claim(level: number): void;
 }
 
 /** Verdict d'une fuite, en quelques mots. */
@@ -73,6 +79,11 @@ export class ResultScreen extends Screen {
     if (this.visible) this.focus();
   }
 
+  /** Une récompense vient d'être récupérée. */
+  collected(o: Outcome): void {
+    this.rebuild(() => this.drawSide(o));
+  }
+
   private drawSide(o: Outcome): void {
     const { side, actions } = this;
     const { result: r, settlement: s, contract } = o;
@@ -101,6 +112,7 @@ export class ResultScreen extends Screen {
       live(el('b', '', total), () => formatMoney(s.doubled ? s.total * 2 : s.total));
     } else tr(el('p', 'pay-none', body), 'pay.none');
 
+    this.drawRewards(body, o);
     this.drawXp(body, o);
     const notes = el('ul', 'notes', body);
     const note = (symbol: IconName, tone: string, text: () => string): void => {
@@ -142,19 +154,33 @@ export class ResultScreen extends Screen {
     }
   }
 
+  /** Récompenses de la route : une ligne par niveau, avec son bouton. */
+  private drawRewards(body: HTMLElement, o: Outcome): void {
+    const levels = [...o.taken, ...o.pending].sort((a, b) => a - b);
+    if (!levels.length) return;
+    const box = el('div', 'claims', body);
+    box.dataset.ready = o.pending.length ? '1' : '0';
+    if (o.pending.length) live(el('h2', '', box), () => readyText(o.pending.length));
+    for (const n of levels) {
+      const row = el('div', 'claim', box);
+      icon(REWARD_ICON[rewardsAt(n)[0].kind], row);
+      const words = el('span', 'claim-words', row);
+      live(el('small', '', words), () => t('xp.level', { n }));
+      live(el('b', '', words), () => levelRewards(n, true));
+      if (o.taken.includes(n)) {
+        const done = el('span', 'claim-done', row);
+        icon('check', done);
+        tr(el('span', '', done), 'route.got');
+      } else button(row, 'plain', 'reward.claim', () => this.actions.claim(n)).root.dataset.key = `claim-${n}`;
+    }
+  }
+
   /** XP gagnée : niveau, taux de réussite, objectifs, missions du jour et succès. */
   private drawXp(body: HTMLElement, o: Outcome): void {
     const { xp } = o.settlement;
     if (!xp.total && !o.result.won) return;
     const box = el('div', 'xp', body);
     levelBar(box, xp.after, xp.before);
-    // Ce que le niveau vient d'ouvrir passe avant le détail.
-    const won = xp.rewards.length ? el('ul', 'notes', box) : null;
-    if (won) for (const w of xp.rewards) {
-      const li = el('li', 'good', won);
-      icon(REWARD_ICON[w.kind], li);
-      live(el('span', '', li), () => rewardText(w, true));
-    }
     for (const l of xp.lines) {
       const row = el('div', 'pay-line', box);
       row.dataset.tone = l.kind === 'contract' || l.kind === 'failed' ? 'plain' : 'good';

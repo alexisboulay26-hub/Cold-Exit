@@ -1,8 +1,10 @@
+import { Beat } from '../ai/beat';
 import { AiDriver, CarMover, type Mover } from '../ai/driver';
-import { Police } from '../ai/dispatch';
+import { Police, type Force } from '../ai/dispatch';
 import type { StreetMemory } from '../ai/memory';
 import { Traffic } from '../ai/traffic';
 import { Walkers } from '../ai/walkers';
+import { PATROL } from '../config/patrol';
 import { WALKERS } from '../config/people';
 import { ALERT, ARREST, MEMORY, PERCEPTION, ROADBLOCK } from '../config/police';
 import { HIDEOUT, type GateId, type HideoutId } from '../config/places';
@@ -58,6 +60,8 @@ export interface RunSetup {
   /** Vitesse de montée de l'alerte, et adresse des policiers (1 : normales). */
   ramp: number;
   skill: number;
+  /** Moyens de la police. */
+  force: Force;
   night: boolean;
   rain: boolean;
   /** Phares allumés au départ. */
@@ -72,9 +76,10 @@ export interface RunSetup {
   crew: CrewPath | null;
   /** Poids du butin (kg). */
   loot: number;
-  /** Voitures civiles et passants autour du joueur. */
+  /** Voitures civiles et passants autour du joueur, puis patrouilles ordinaires. */
   traffic: number;
   people: number;
+  patrols: number;
   seed: string;
   memory: StreetMemory;
 }
@@ -153,6 +158,8 @@ export class Run {
   readonly hands = new DriverHands();
   readonly playerMover: CarMover;
   readonly traffic: Traffic;
+  /** Patrouilles ordinaires : elles ne réagissent qu'aux infractions. */
+  readonly beat: Beat;
   readonly walkers: Walkers;
   /** Joueur, police et voiture relais, puis avec la circulation : tout ce que l'IA doit éviter. */
   readonly vehicles: Mover[] = [];
@@ -251,6 +258,7 @@ export class Run {
     this.police.reinforceDelay = setup.assets.fakeAlert ? RUN.fakeAlertDelay : 0;
     this.police.ramp = setup.ramp;
     this.police.baseSkill = setup.skill;
+    this.police.force = setup.force;
     this.police.witnesses = setup.witnesses;
     if (setup.assets.gate) world.setGate(setup.assets.gate, true);
     this.police.events.on('level', ({ level }) => (this.maxLevel = Math.max(this.maxLevel, level)));
@@ -261,7 +269,9 @@ export class Run {
     this.police.events.on('learned', ({ edge }) => this.learnedEdges.push(edge));
     const { police } = this;
     const visible = (x: number, y: number, z: number, yaw: number): boolean => police.visibleToPlayer(x, y, z, yaw);
-    this.traffic = new Traffic(world.lanes, world.physics, this.playerMover, setup.traffic, setup.rain, rng.fork('traffic'), visible);
+    this.traffic = new Traffic(world.lanes, world.physics, this.playerMover, setup.traffic, setup.rain, rng.fork('traffic'), visible, setup.patrols);
+    for (const c of this.traffic.patrols) this.policeColliders.add(c.collider.handle);
+    this.beat = new Beat(this.police, this.traffic);
     this.walkers = new Walkers(world.walks, world.physics, this.playerMover, this.passersBy(setup.people), rng.fork('people'), visible);
     this.movers.push(...this.vehicles, ...this.traffic.cars);
     police.vacate = (x, z, radius, must) => this.traffic.vacate(x, z, radius, must);
@@ -339,6 +349,7 @@ export class Run {
       car.controls.handbrake = 1;
     }
     police.visibility.headlights = this.headlights;
+    this.beat.update(dt);
     police.update(dt, this.movers);
     car.preStep(dt);
     twin?.preStep(dt);
@@ -349,7 +360,9 @@ export class Run {
     twin?.postStep(dt);
     police.postStep(dt);
     traffic.postStep(dt);
-    this.feats.knocked += world.props.collide(car);
+    const knocked = world.props.collide(car);
+    this.feats.knocked += knocked;
+    if (knocked > 0) police.offences.crashed();
     for (const u of police.units) if (u.active) world.props.collide(u.car);
     for (const c of traffic.cars) if (c.free) world.props.collide(c);
     this.bystanders(dt);
@@ -456,6 +469,7 @@ export class Run {
     this.feats.update(dt, car, this.traffic.cars);
     this.spikes();
     this.track(dt);
+    police.offences.update(dt, car.speed);
     this.closeGate();
     this.relay(dt);
     if (this.damage.update(dt)) car.controls.throttle = 0;
@@ -475,6 +489,7 @@ export class Run {
     this.shocks += severity;
     this.feats.crashed();
     this.events.emit('crash', { severity, impulse: i.impulse, x: i.x, y: i.y, z: i.z, police: byPolice });
+    if (i.impulse >= PATROL.crash) this.police.offences.crashed();
     if (byPolice && i.impulse >= ALERT.violentImpulse) this.police.violent();
     if (i.impulse >= PERCEPTION.loudImpulse) this.police.hear(i.x, i.y, i.z);
     if (!limping && this.damage.limp !== Infinity) this.events.emit('limp', { seconds: this.damage.limp });
@@ -494,6 +509,7 @@ export class Run {
     if (this.roadIn <= 0) {
       this.roadIn = RUN.roadEvery;
       this.world.graph.nearest(car.pos.x, car.pos.y, car.pos.z, this.road);
+      this.police.offences.follow(car, this.road, this.world.lanes, this.clock);
       const id = this.road.edge;
       if (id >= 0 && !this.walked.has(id)) {
         const e = this.world.graph.edges[id];

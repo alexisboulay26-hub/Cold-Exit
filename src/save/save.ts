@@ -8,6 +8,7 @@ import { ACHIEVEMENTS, COUNT_IDS, DAILY, XP } from '../config/progression';
 import { TARGET_IDS } from '../config/targets';
 import { freshCondition, type CarCondition } from '../gameplay/damage';
 import { levelOf, looksOf } from '../gameplay/experience';
+import { pastPressure } from '../gameplay/pressure';
 import { newProgress, type Lesson, type OwnedCar, type Progress } from '../gameplay/progress';
 import { noUpgrades } from '../gameplay/tuning';
 import { readKeys } from '../input/bindings';
@@ -90,7 +91,7 @@ function readLook(v: unknown): CarLook {
   return look;
 }
 
-const LESSONS: readonly Lesson[] = ['drive', 'prepare', 'memory', 'garage', 'watched'];
+const LESSONS: readonly Lesson[] = ['drive', 'prepare', 'memory', 'garage', 'watched', 'patrols'];
 const HIDEOUT_IDS = HIDEOUTS.map((h) => h.id);
 
 const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
@@ -100,6 +101,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 function readExperience(o: Raw, p: Progress): void {
   p.xp = asInteger(o.xp, 0, 1e8, 0);
   p.paidLevel = asInteger(o.paidLevel, 1, levelOf(p), 1);
+  // Une partie enregistrée quand tout se récupérait tout seul n'a rien en attente.
+  p.pending = [...new Set(asArray(o.pending))].filter((n): n is number => Number.isInteger(n) && (n as number) > 1 && (n as number) <= p.paidLevel).sort((a, b) => a - b);
   p.vouchers = asInteger(o.vouchers, 0, 99, 0);
   const counts = asObject(o.counts);
   for (const id of COUNT_IDS) p.counts[id] = asNumber(counts[id], 0, 1e12, 0);
@@ -123,6 +126,7 @@ export function readProgress(v: unknown): Progress {
   p.story = asInteger(o.story, 0, STORY.length, 0);
   p.won = asInteger(o.won, p.story, 1e6, p.story);
   p.played = asInteger(o.played, p.won, 1e6, p.won);
+  p.pressure = asNumber(o.pressure, 0, 1, pastPressure(p.won, p.played));
   const cars = asObject(o.cars);
   // La voiture offerte est toujours là : le joueur n'est jamais sans voiture.
   for (const id of CAR_IDS) if (isObject(cars[id]) || ECONOMY.prices[id] === 0) p.cars[id] = readCar(cars[id]);

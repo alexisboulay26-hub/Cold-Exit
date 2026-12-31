@@ -301,3 +301,28 @@ la carte graphique lâche. Reproduit ici en tuant le processus graphique du navi
 - **Après deux plantages rapprochés, Chrome interdit la 3D pendant deux minutes.** Le jeu le dit, attend et repart seul.
 - **Jamais de blanc** : l'image est cachée tant que l'affichage est perdu, et le fond sombre de la page reste visible.
 - **Après une perte en qualité automatique, le jeu baisse d'un niveau**, puis remonte s'il y a de la marge.
+
+## Police dans toute la ville, récompenses à récupérer, difficulté
+
+### Patrouilles ordinaires
+
+- **Où elles sont.** De 2 à 5 voitures de police roulent dans la circulation autour du joueur, où qu'il aille : comme les voitures civiles, elles n'existent que dans un rayon de 250 m. Elles suivent les voies, les feux et les virages, et apparaissent toujours hors de vue, à plus de 120 m et à plus de 75 m l'une de l'autre.
+- **Ce qui les fait réagir.** Gyrophare éteint, une voiture de police ne connaît pas la voiture recherchée. Elle ne réagit qu'à une infraction qu'elle voit pendant 0,6 s : plus de 50 km/h au compteur, feu rouge grillé (remarqué encore 2,5 s après), accident ou mobilier renversé (4 s après).
+- **Qui reconnaît le joueur sans infraction.** Seulement les voitures au gyrophare allumé, appelées pour le braquage ou déjà lancées à sa poursuite, et celles qui surveillent une planque. Une fois la police semée, toutes les unités rentrent en patrouille et suivent la même règle que les patrouilles ordinaires. La consigne tient en une phrase : allumé, elle te cherche ; éteint, elle te laisse passer si tu te tiens bien.
+- **Passage à la poursuite.** La patrouille devient une unité de poursuite à l'endroit et à la vitesse où elle roulait : rien n'apparaît. Deux patrouilles au plus s'ajoutent aux unités du niveau d'alerte. S'il n'y a plus de place, elle donne la position par radio.
+- **Ce que voit le joueur.** Un bandeau sous le statut quand une patrouille le regarde, rouge quand elle vient de voir une infraction ; un losange blanc sur le plan ; la cause dite à la radio ; une explication sur l'écran de préparation, une seule fois.
+- **Défauts corrigés au passage.** Police semée, une unité partie vérifier un bruit ne rentrait jamais en patrouille. Les trottoirs au-dessus de la rampe ouest du tunnel, un cul-de-sac de 1,9 m de large, pouvaient coincer une voiture hors d'atteinte de la police : une borne en ferme l'entrée.
+
+### Récompenses
+
+- Un niveau atteint met sa récompense de côté. Argent, quartier, apparence, amélioration ou avantage n'arrivent que lorsque le joueur la récupère, sur l'écran de résultat ou sur la route, une par une ou toutes ensemble.
+- L'attente est annoncée sur le résultat, sur le bouton du garage (orange, avec le nombre), dans la phrase du garage et sur l'onglet de la route.
+- Une partie déjà commencée garde tout ce qu'elle avait reçu. Un quartier gagné sur l'écran de résultat s'ouvre au retour au garage.
+
+### Difficulté
+
+- **But : 9 à 10 contrats réussis sur 12.** Une difficulté fixe ne peut pas le donner à tout le monde. La « pression » de la police, de 0 à 1, monte de 0,08 après une réussite et baisse de 0,30 après un échec (0,14 et 0,34 pendant les cinq premiers contrats). Elle se stabilise là où le joueur réussit 79 % du temps, soit 9,5 sur 12. Un abandon ne la change pas.
+- **Ce qu'elle change** : vitesse de montée de l'alerte, adresse des équipages, jusqu'à deux unités de plus, temps à passer hors de vue, zone de recherche, durée d'une arrestation, répit entre deux barrages, nombre de patrouilles. Le tableau des contrats l'affiche en toutes lettres.
+- **Plus dur dès le début.** Une partie neuve commence à 0,5, et les quatre premiers contrats ont été durcis. Une partie déjà commencée reprend selon ses résultats, 0,7 au plus.
+- **Mesures**, avec le même pilote automatique : ancienne version 20 contrats réussis sur 23 ; pression nulle 19 sur 21 ; pression 0,5, 19 sur 36 ; pression 0,7, 4 sur 11 ; pression 1, 3 sur 24. Le niveau le plus bas vaut donc l'ancien jeu. Pression libre : 7, 8, 8 et 9 réussites sur 12. Ce pilote ne vaut pas un joueur humain : seules de vraies parties peuvent confirmer le 9 à 10 sur 12.
+

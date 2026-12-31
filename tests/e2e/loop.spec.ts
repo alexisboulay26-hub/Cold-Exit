@@ -86,6 +86,10 @@ test('toute la boucle se joue au clavier seul', async ({ page }) => {
   await expectState(page, 'contracts');
   await page.keyboard.press('Enter');
   await expectState(page, 'prepare');
+  // Deuxième visite, deuxième explication : les patrouilles.
+  await expect(page.locator('.prepare .lesson')).toContainText('patrouilles');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.prepare .lesson')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expectState(page, 'drive');
 });

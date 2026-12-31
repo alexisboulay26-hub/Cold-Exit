@@ -1,4 +1,5 @@
 import { CIVIL_COLORS } from '../config/carShapes';
+import { PATROL } from '../config/patrol';
 import { TRAFFIC } from '../config/traffic';
 import { Emitter } from '../core/events';
 import { clamp, damp } from '../core/math';
@@ -104,10 +105,13 @@ function within(car: CivilCar, m: Mover, left: number, right: number, back: numb
  * ne voit plus reviennent ailleurs.
  */
 export class Traffic {
+  /** Toutes les voitures : civiles d'abord, puis patrouilles ordinaires. */
   readonly cars: CivilCar[] = [];
+  readonly patrols: CivilCar[] = [];
   readonly events = new Emitter<TrafficEvents>();
-  /** Nombre de voitures voulu. Les autres s'en vont dès qu'on ne les voit plus. */
+  /** Nombre de voitures civiles, puis de patrouilles, voulu. Les autres s'en vont dès qu'on ne les voit plus. */
   limit: number;
+  beat: number;
 
   private readonly net: LaneNet;
   private readonly physics: PhysicsWorld;
@@ -135,15 +139,18 @@ export class Traffic {
   private lead: Mover | null = null;
   private leadCar: CivilCar | null = null;
 
-  constructor(net: LaneNet, physics: PhysicsWorld, player: Mover, limit: number, wet: boolean, rng: Rng, visible: (x: number, y: number, z: number, yaw: number) => boolean) {
+  constructor(net: LaneNet, physics: PhysicsWorld, player: Mover, limit: number, wet: boolean, rng: Rng, visible: (x: number, y: number, z: number, yaw: number) => boolean, beat = 0) {
     this.net = net;
     this.physics = physics;
     this.player = player;
     this.limit = limit;
+    this.beat = beat;
     this.wet = wet;
     this.rng = rng;
     this.visible = visible;
     for (let i = 0; i < T.max; i++) this.cars.push(this.build(i));
+    for (let i = 0; i < PATROL.max; i++) this.patrols.push(new CivilCar(T.max + i, 'patrol', 0xffffff, physics));
+    this.cars.push(...this.patrols);
   }
 
   private build(index: number): CivilCar {
@@ -157,12 +164,17 @@ export class Traffic {
     return new CivilCar(index, kind, this.rng.pick(CIVIL_COLORS), this.physics);
   }
 
-  /** Remplit les rues au départ : le joueur n'a encore rien vu. */
+  /** Cette voiture doit-elle rouler ? */
+  private wanted(car: CivilCar): boolean {
+    return car.police ? car.index - T.max < this.beat : car.index < this.limit;
+  }
+
+  /** Remplit les rues au départ : le joueur n'a encore rien vu, mais aucune patrouille n'est sous ses yeux. */
   fill(vehicles: readonly Mover[]): void {
     this.vehicles = vehicles;
     for (const car of this.cars) {
-      if (car.index >= this.limit) break;
-      for (let n = 0; n < 12 && !car.active; n++) this.spawn(car, T.spawn.first, false);
+      if (!this.wanted(car)) continue;
+      for (let n = 0; n < 12 && !car.active; n++) this.spawn(car, T.spawn.first, car.police);
     }
   }
 
@@ -476,7 +488,7 @@ export class Traffic {
   }
 
   private honk(car: CivilCar): void {
-    if (car.honkIn > 0) return;
+    if (car.honkIn > 0 || car.police) return;
     car.honkIn = T.honkEvery;
     this.events.emit('honk', { car });
   }
@@ -706,9 +718,9 @@ export class Traffic {
     const n = this.cars.length;
     this.cursor = (this.cursor + 1) % n;
     this.review(this.cars[this.cursor], T.spawn.every * n);
-    for (let i = 0; i < this.limit; i++) {
+    for (let i = 0; i < n; i++) {
       const car = this.cars[(this.cursor + i) % n];
-      if (car.active || car.index >= this.limit) continue;
+      if (car.active || !this.wanted(car)) continue;
       this.spawn(car, T.spawn.min, true);
       break;
     }
@@ -720,7 +732,7 @@ export class Traffic {
     if (car.pos.y < -14) return car.leave();
     const { pos } = this.player;
     const far = Math.hypot(car.pos.x - pos.x, car.pos.z - pos.z) > T.spawn.far;
-    const useless = far || car.index >= this.limit || car.stuck > T.jammed || (!car.free && this.closed(car.way));
+    const useless = far || !this.wanted(car) || car.stuck > T.jammed || (!car.free && this.closed(car.way));
     if (!useless && !car.free) return;
     const hidden = this.hidden(car);
     car.hiddenFor = hidden ? car.hiddenFor + since : 0;
@@ -770,9 +782,10 @@ export class Traffic {
   }
 
   /** Cherche une place hors de vue et y lance la voiture. */
-  private spawn(car: CivilCar, min: number, unseen: boolean): void {
+  private spawn(car: CivilCar, near: number, unseen: boolean): void {
     const { net, rng, player } = this;
     const S = T.spawn;
+    const min = car.police ? Math.max(near, PATROL.spawn.min) : near;
     for (let n = 0; n < S.tries; n++) {
       const way = net.ways[Math.floor(rng.next() * net.ways.length)];
       const e = net.edge(way);
@@ -791,7 +804,7 @@ export class Traffic {
       // Plutôt là où va le joueur.
       const pace = Math.hypot(this.leadX, this.leadZ);
       if (pace > T.spawn.behind.pace && (dx * this.leadX + dz * this.leadZ) / (d * pace) < 0 && rng.next() < T.spawn.behind.skip) continue;
-      if (!this.apart(x, z)) continue;
+      if (!this.apart(x, z) || (car.police && !this.alone(x, z))) continue;
       net.point(way, s + 1, net.offset(way, lane), point);
       // Vue depuis le milieu de la voiture : `s` est la place de l'essieu avant.
       const back = car.dims.wheelbase / 2;
@@ -811,6 +824,12 @@ export class Traffic {
   private apart(x: number, z: number): boolean {
     for (const o of this.cars) if (o.active && Math.hypot(o.pos.x - x, o.pos.z - z) < T.spawn.apart) return false;
     for (const m of this.vehicles) if (Math.hypot(m.pos.x - x, m.pos.z - z) < T.spawn.apart) return false;
+    return true;
+  }
+
+  /** Aucune autre patrouille tout près : elles se répartissent dans la ville. */
+  private alone(x: number, z: number): boolean {
+    for (const o of this.patrols) if (o.active && Math.hypot(o.pos.x - x, o.pos.z - z) < PATROL.spawn.apart) return false;
     return true;
   }
 

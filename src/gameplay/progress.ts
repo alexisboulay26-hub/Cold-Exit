@@ -5,12 +5,14 @@ import { ECONOMY, type UpgradeId } from '../config/economy';
 import { stockLook, type CarLook, type LookId, type LookSlot } from '../config/looks';
 import type { HideoutId } from '../config/places';
 import type { TargetId } from '../config/targets';
+import { PRESSURE } from '../config/pressure';
 import { PERKS, type AchievementDef, type AchievementId } from '../config/progression';
 import type { PlayerCarId, VehicleSpec } from '../config/vehicles';
 import { offers } from './contracts';
 import { copyCondition, freshCondition, type CarCondition } from './damage';
 import { patchUp, payout, repairPrice, type Payout } from './economy';
-import { claimAchievements, claimLevels, dayOf, hasPerk, looksOf, noCounts, settleExperience, zonesOf, type Counts, type DailyState, type XpReport } from './experience';
+import { claimAchievements, dayOf, hasPerk, looksOf, noCounts, settleExperience, shelveLevels, zonesOf, type Counts, type DailyState, type XpReport } from './experience';
+import { nextPressure } from './pressure';
 import type { RunResult } from './run';
 import { noUpgrades, tunedSpec, upgradePrice, type Upgrades } from './tuning';
 
@@ -23,7 +25,7 @@ export interface OwnedCar {
 export const newCar = (): OwnedCar => ({ condition: freshCondition(), upgrades: noUpgrades(), look: stockLook() });
 
 /** Explications données une seule fois. */
-export type Lesson = 'drive' | 'prepare' | 'memory' | 'garage' | 'watched';
+export type Lesson = 'drive' | 'prepare' | 'memory' | 'garage' | 'watched' | 'patrols';
 
 /** Tout ce que le joueur garde d'une partie à l'autre. */
 export interface Progress {
@@ -32,6 +34,8 @@ export interface Progress {
   story: number;
   played: number;
   won: number;
+  /** Pression de la police, de 0 à 1 : elle suit les résultats du joueur. */
+  pressure: number;
   cars: Partial<Record<PlayerCarId, OwnedCar>>;
   car: PlayerCarId;
   /** Gain de base du dernier contrat joué : il plafonne les réparations. */
@@ -43,9 +47,10 @@ export interface Progress {
   /** Rues mémorisées par la police : rang et valeur. */
   memory: [number, number][];
   lessons: Lesson[];
-  /** XP gagnée depuis le début, et dernier niveau dont l'argent et les bons ont été versés. */
+  /** XP gagnée depuis le début, dernier niveau dont les récompenses ont été mises de côté, et niveaux que le joueur n'a pas encore récupérés. */
   xp: number;
   paidLevel: number;
+  pending: number[];
   /** Améliorations offertes, pas encore utilisées. */
   vouchers: number;
   /** Compteurs de toute la partie, planques et lieux déjà réussis au moins une fois. */
@@ -64,6 +69,7 @@ export const newProgress = (): Progress => ({
   story: 0,
   played: 0,
   won: 0,
+  pressure: PRESSURE.start,
   cars: { marlo: newCar() },
   car: 'marlo',
   lastPay: STORY[0].pay,
@@ -73,6 +79,7 @@ export const newProgress = (): Progress => ({
   lessons: [],
   xp: 0,
   paidLevel: 1,
+  pending: [],
   vouchers: 0,
   counts: noCounts(),
   seenHideouts: [],
@@ -120,6 +127,8 @@ export interface Settlement extends Payout {
 export function settleContract(p: Progress, contract: Contract, result: RunResult, hideout: HideoutId, day = dayOf(new Date())): Settlement {
   const before = unlockedAssets(p);
   const pay = payout(contract, result);
+  // Un abandon n'apprend rien sur le niveau du joueur.
+  if (result.reason !== 'abandoned') p.pressure = nextPressure(p.pressure, result.won, p.played);
   p.played++;
   p.lastPay = contract.pay;
   p.recent = [contract.target, ...p.recent.filter((t) => t !== contract.target)].slice(0, GENERATOR.recent);
@@ -205,10 +214,10 @@ export function setLook<S extends LookSlot>(p: Progress, slot: S, id: CarLook[S]
   return true;
 }
 
-/** Succès gagnés hors contrat (achat d'une voiture, dernière amélioration), et niveaux à payer. */
+/** Succès gagnés hors contrat (achat d'une voiture, dernière amélioration), et niveaux qu'ils font atteindre. */
 export function claimAtGarage(p: Progress): AchievementDef[] {
   const won = claimAchievements(p);
-  claimLevels(p);
+  shelveLevels(p);
   return won;
 }
 

@@ -305,6 +305,8 @@ export const TUNNEL = {
   clearance: 4.3,
   /** Murets des rampes : hauteur au-dessus de la rue, début à cette distance de la rampe. */
   parapet: 0.95,
+  /** Bornes à l'entrée des trottoirs de la rampe ouest, un cul-de-sac trop étroit pour une voiture : x, puis distance au muret (m). */
+  bollard: [78.5, 0.6],
 } as const;
 
 export const BRIDGE = { from: 226, to: 296, height: 3 } as const;

@@ -61,6 +61,13 @@ export function pips(parent: Element, value: number, max: number, label: string,
   return e;
 }
 
+/** Pastille : nombre de choses qui attendent le joueur. */
+export function badge(parent: Element, count: number, label?: () => string): HTMLElement {
+  const e = el('i', 'badge', parent, String(count));
+  if (label) live(el('span', 'hidden-text', parent), label);
+  return e;
+}
+
 /** Bandeau de titre d'un écran, avec l'argent du joueur à droite. */
 export function headline(parent: Element, key: TextKey, money: number | null): HTMLElement {
   const head = el('header', 'headline', parent);

@@ -53,6 +53,8 @@ export interface EscapeReport {
 }
 
 const DT = 1 / 60;
+/** Patrouilles ordinaires des fuites d'essai. */
+const PATROLS = 3;
 
 /** Mise en place tirée au sort : une rue ordinaire comme cible, une planque à distance. */
 export function escapeSetup(world: CityWorld, memory: StreetMemory, seed: number, o: EscapeOptions = {}): { setup: RunSetup; skill: number; rng: Rng } {
@@ -80,6 +82,7 @@ export function escapeSetup(world: CityWorld, memory: StreetMemory, seed: number
     ramp: 1,
     loot: 40,
     skill: 1,
+    force: { units: 0, hidden: 1, growth: 1, arrest: 1, blocks: 1 },
     night,
     lights: night || rain,
     rain,
@@ -90,6 +93,7 @@ export function escapeSetup(world: CityWorld, memory: StreetMemory, seed: number
     crew: null,
     traffic: TRAFFIC.max,
     people: WALKERS.max,
+    patrols: PATROLS,
     seed: `run-${seed}`,
     memory,
     ...o.setup,

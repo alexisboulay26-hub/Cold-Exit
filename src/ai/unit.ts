@@ -6,6 +6,7 @@ import type { Vehicle } from '../physics/vehicle';
 import type { PhysicsWorld } from '../physics/world';
 import { roadPoint, sample, type RoadEdge, type RoadGraph, type RoadPoint, type RouteStep } from '../world/graph';
 import { AiDriver, CarMover, type Mover } from './driver';
+import { Watch } from './offences';
 import type { SearchZone } from './searchZone';
 
 export type UnitState = 'patrol' | 'alert' | 'pursuit' | 'search' | 'return' | 'roadblock';
@@ -71,8 +72,10 @@ export class PoliceUnit {
   /** Nœud visé, pour qu'aucune autre unité ne vise le même. */
   goalNode = -1;
   active = false;
-  /** Voit le joueur en ce moment. */
+  /** Voit et reconnaît le joueur en ce moment. */
   sees = false;
+  /** Une fois rentrée en patrouille, elle ne réagit plus qu'à une infraction. */
+  readonly watch = new Watch();
   siren = false;
   beacons = false;
   /** Durée loin du joueur et sans utilité (s). */
@@ -125,6 +128,7 @@ export class PoliceUnit {
     this.role = 'none';
     this.active = true;
     this.sees = false;
+    this.watch.reset();
     this.stale = 0;
     this.ramWait = TACTICS.ramCooldown;
     this.ramming = 0;

@@ -116,6 +116,52 @@
   background: var(--red);
 }
 
+/* --- patrouille qui regarde le joueur sans le chercher ------------------------ */
+.patrol-eye {
+  position: absolute;
+  top: calc(4.2em + var(--safe-t));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.26em 0.8em 0.32em 0.65em;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 0.2em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.patrol-eye[data-on='1'] {
+  opacity: 1;
+}
+.patrol-eye > span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+.patrol-eye b {
+  font-size: 1.15em;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+.patrol-eye small {
+  font: 500 max(0.95em, 11px) / 1.2 var(--text);
+}
+/* Un seul conseil à la fois : celui-ci presse davantage. */
+.patrol-eye[data-on='1'] ~ .hint {
+  opacity: 0;
+}
+/* Elle vient de voir une infraction : il est presque trop tard. */
+.patrol-eye[data-eye='caught'] {
+  color: #fff;
+  background: #c9281e;
+}
+.speed[data-over='1'] b {
+  color: #ff8b7e;
+}
+
 /* --- mini-carte -------------------------------------------------------------- */
 .map-box {
   position: absolute;
@@ -487,6 +533,20 @@
   font-size: 3.7em;
 }
 /* Entre le volant et le bouton des phares. */
+/* Entre le plan et la jauge : le conseil tient sur deux lignes. */
+.touch .patrol-eye {
+  width: max-content;
+  max-width: 37vw;
+  white-space: normal;
+  text-wrap: balance;
+}
+.touch .patrol-eye > span {
+  display: block;
+  line-height: 1.15;
+}
+.touch .patrol-eye b {
+  margin-right: 0.35em;
+}
 .touch .radio {
   left: 43.5%;
   bottom: calc(0.7em + var(--safe-b));

@@ -1,13 +1,15 @@
 import { ACHIEVEMENTS, LEVELS, XP, type AchievementDef } from '../../config/progression';
 import { achievementValue, dailyMissions, rewardsAt, standing } from '../../gameplay/experience';
 import type { Progress } from '../../gameplay/progress';
-import { achievementName, countProgress, countText, REWARD_ICON, rewardText, xpText } from '../describe';
+import { achievementName, countProgress, countText, levelRewards, REWARD_ICON, xpText } from '../describe';
 import { el, icon, type IconName } from '../dom';
 import { formatMoney, formatNumber, t } from '../i18n';
-import { button, empty, headline, live, pick, Screen, tr } from '../kit';
+import { badge, button, empty, headline, live, pick, Screen, tr } from '../kit';
 import { levelBar } from '../levelBar';
 
 export interface RouteActions {
+  /** Récupère les récompenses de ces niveaux. */
+  claim(levels: readonly number[]): void;
   back(): void;
 }
 
@@ -20,6 +22,7 @@ export class RouteScreen extends Screen {
   private readonly tabs: HTMLElement;
   private readonly top: HTMLElement;
   private readonly page: HTMLElement;
+  private readonly footer: HTMLElement;
   private progress: Progress | null = null;
   private day = '';
   private current: Page = 'rewards';
@@ -33,17 +36,25 @@ export class RouteScreen extends Screen {
     this.top = el('div', 'route-top', this.root);
     this.tabs = el('div', 'tabs', this.root);
     this.page = el('div', 'option-page', this.root);
-    const footer = el('footer', 'actions', this.root);
-    button(footer, 'go', 'route.back', actions.back);
+    this.footer = el('footer', 'actions', this.root);
   }
 
   /** `day` : date locale, qui choisit les missions du jour. */
   fill(p: Progress, day: string): void {
     this.progress = p;
     this.day = day;
-    this.level = Math.min(standing(p.xp).level + 1, LEVELS.last);
+    // Ce qui attend le joueur s'ouvre en premier.
+    this.level = p.pending[0] ?? Math.min(standing(p.xp).level + 1, LEVELS.last);
+    if (p.pending.length) this.current = 'rewards';
     this.win = ACHIEVEMENTS.find((a) => !p.achievements.includes(a.id)) ?? ACHIEVEMENTS[0];
     this.draw();
+  }
+
+  /** Des récompenses viennent d'être récupérées : on passe à la suivante. */
+  collected(): void {
+    const next = this.progress?.pending[0];
+    if (next) this.level = next;
+    this.redraw();
   }
 
   override show(): void {
@@ -71,12 +82,28 @@ export class RouteScreen extends Screen {
       });
       icon(symbol, tab);
       tr(el('b', '', tab), `route.${id}`);
+      if (id === 'rewards' && p.pending.length) badge(tab, p.pending.length);
     }
     empty(page);
     page.dataset.page = this.current;
     if (this.current === 'rewards') this.rewards(p);
     else if (this.current === 'daily') this.daily(p);
     else this.wins(p);
+    this.drawActions(p);
+  }
+
+  /** Une récompense attend : la récupérer est l'action principale. Sinon, c'est le retour au garage. */
+  private drawActions(p: Progress): void {
+    const { footer, actions, level } = this;
+    empty(footer);
+    const ready = this.current === 'rewards' && p.pending.length > 0;
+    const back = button(footer, ready ? 'quiet' : 'go', 'route.back', actions.back);
+    back.root.dataset.key = 'back';
+    if (!ready) return;
+    if (p.pending.length > 1) button(footer, 'plain', 'reward.claimAll', () => actions.claim([...p.pending])).root.dataset.key = 'claim-all';
+    const claim = button(footer, 'go', 'reward.claim', () => actions.claim([level]), 'check');
+    claim.root.dataset.key = 'claim';
+    claim.root.disabled = !p.pending.includes(level);
   }
 
   private redraw(): void {
@@ -106,8 +133,10 @@ export class RouteScreen extends Screen {
     const steps = el('div', 'steps scroller', page);
     // La molette fait avancer la route.
     steps.addEventListener('wheel', (e) => steps.scrollBy(e.deltaX + e.deltaY, 0), { passive: true });
-    for (let n = 2; n <= LEVELS.last; n++) {
-      const state = n <= now ? 'got' : n === now + 1 ? 'next' : 'far';
+    // Au-delà de la route, une case n'apparaît que si sa récompense attend.
+    const levels = Array.from({ length: LEVELS.last - 1 }, (_, i) => i + 2).concat(p.pending.filter((n) => n > LEVELS.last));
+    for (const n of levels) {
+      const state = p.pending.includes(n) ? 'ready' : n <= now ? 'got' : n === now + 1 ? 'next' : 'far';
       const choose = (): void => {
         if (this.level === n) return;
         this.level = n;
@@ -117,16 +146,16 @@ export class RouteScreen extends Screen {
       card.dataset.state = state;
       card.addEventListener('focus', choose);
       el('b', 'step-level', card, String(n));
-      const rewards = rewardsAt(n);
-      icon(REWARD_ICON[rewards[0].kind], card);
-      live(el('span', 'step-text', card), () => rewards.map((r) => rewardText(r)).join(', '));
+      icon(REWARD_ICON[rewardsAt(n)[0].kind], card);
+      live(el('span', 'step-text', card), () => levelRewards(n));
       if (state === 'got') icon('check', el('i', 'step-mark', card));
+      if (state === 'ready') tr(el('span', 'step-ready', card), 'route.ready');
     }
     const about = el('p', 'info', page);
     const chosen = this.level;
     live(about, () => {
-      const text = rewardsAt(chosen).map((r) => rewardText(r, true)).join('. ');
-      return `${text}. ${chosen <= now ? t('route.got') : t('route.at', { n: chosen })}.`;
+      const state = p.pending.includes(chosen) ? t('route.ready') : chosen <= now ? t('route.got') : t('route.at', { n: chosen });
+      return `${levelRewards(chosen, true)}. ${state}.`;
     });
     tr(el('p', 'info dim', page), 'route.about');
     live(el('p', 'info dim', page), () => t('route.beyond', { n: LEVELS.last, m: formatMoney(LEVELS.beyondPay) }));

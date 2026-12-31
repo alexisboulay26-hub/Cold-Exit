@@ -137,9 +137,15 @@ export class Minimap {
       if (!p.active || p.state.is('roadblock')) continue;
       const { pos } = p.car;
       const d = Math.hypot(pos.x - v.x, pos.z - v.z);
-      if (d > (p.siren ? HUD.minimap.heard : HUD.minimap.seen)) continue;
+      if (d > (p.siren || v.scanner ? HUD.minimap.heard : HUD.minimap.seen)) continue;
       const [x, y] = px(pos.x, pos.z);
-      this.unit(x, y, wrapScreen(p.car.yaw, v.yaw), u, p.siren, Math.sin(time * 9 + p.id) > 0);
+      const calm = !police.knows(p);
+      this.unit(x, y, wrapScreen(p.car.yaw, v.yaw), u, calm ? PAPER : p.siren && Math.sin(time * 9 + p.id) > 0 ? RED : BLUE);
+    }
+    for (const p of v.run.traffic.patrols) {
+      if (!p.active || Math.hypot(p.pos.x - v.x, p.pos.z - v.z) > (v.scanner ? HUD.minimap.heard : HUD.minimap.seen)) continue;
+      const [x, y] = px(p.pos.x, p.pos.z);
+      this.unit(x, y, wrapScreen(p.yaw, v.yaw), u, PAPER);
     }
     const { twin } = v.run;
     if (twin && !v.run.leftBehind) this.relay(this.edgeOf(px(twin.pos.x, twin.pos.z), cy, half, u), u);
@@ -163,8 +169,8 @@ export class Minimap {
     c.fill();
   }
 
-  /** Voiture de police : losange, moitié rouge et moitié bleue quand la sirène hurle. */
-  private unit(x: number, y: number, angle: number, u: number, siren: boolean, flip: boolean): void {
+  /** Voiture de police : losange bleu, qui clignote en rouge quand la sirène hurle, blanc quand elle ne cherche pas le joueur. */
+  private unit(x: number, y: number, angle: number, u: number, color: string): void {
     const { c } = this;
     const r = 6.2 * u;
     c.save();
@@ -179,7 +185,7 @@ export class Minimap {
     c.strokeStyle = INK;
     c.lineWidth = 3 * u;
     c.stroke();
-    c.fillStyle = siren && flip ? RED : BLUE;
+    c.fillStyle = color;
     c.fill();
     c.restore();
   }

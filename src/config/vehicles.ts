@@ -4,6 +4,8 @@ export type PlayerCarId = 'marlo' | 'pico' | 'bastion' | 'vesper';
 export type PoliceCarId = 'patrol' | 'interceptor';
 export type CivilCarId = 'sedan' | 'hatch' | 'van' | 'wagon' | 'taxi';
 export type VehicleId = PlayerCarId | PoliceCarId | CivilCarId;
+/** Ce qui roule dans la circulation : voitures civiles, et patrouilles ordinaires. */
+export type TrafficCarId = CivilCarId | 'patrol';
 
 /** Noms de modèles : les mêmes dans toutes les langues. */
 export const CAR_NAMES: Record<PlayerCarId, string> = { marlo: 'Marlo 90', pico: 'Pico RS', bastion: 'Bastion', vesper: 'Vesper GT' };

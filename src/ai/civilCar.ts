@@ -2,11 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { CIVIL_DIMS, type CarDims } from '../config/carShapes';
 import { FILTER } from '../config/physics';
 import { TRAFFIC } from '../config/traffic';
-import type { CivilCarId } from '../config/vehicles';
+import { POLICE_CARS, type TrafficCarId } from '../config/vehicles';
 import { clamp, quat, vec3, wrapAngle, yawOf } from '../core/math';
 import type { PhysicsWorld, RapierBody, RapierCollider } from '../physics/world';
 import type { Mover } from './driver';
 import type { LaneNet } from './lanes';
+import { Watch } from './offences';
 
 /** Loin sous la ville : là où attendent les voitures qui ne servent pas. */
 const AWAY = -400;
@@ -54,12 +55,15 @@ export function bend(o: Curve, net: LaneNet, ax: number, az: number, dx: number,
 }
 
 /**
- * Une voiture civile. Elle suit sa voie comme sur un rail : l'essieu avant tient la ligne, l'arrière suit.
+ * Une voiture de la circulation, civile ou de patrouille. Elle suit sa voie comme sur un rail : l'essieu avant tient la ligne, l'arrière suit.
  * Au premier choc sérieux, la physique la reprend et elle ne roule plus.
  */
 export class CivilCar implements Mover {
   readonly index: number;
-  readonly kind: CivilCarId;
+  readonly kind: TrafficCarId;
+  /** Patrouille ordinaire, et ce que voit son équipage. */
+  readonly police: boolean;
+  readonly watch = new Watch();
   readonly color: number;
   readonly dims: CarDims;
   /** Encombrement et masse, comme pour les voitures simulées. */
@@ -150,13 +154,15 @@ export class CivilCar implements Mover {
   /** Poussée lente accumulée. */
   private strain = 0;
 
-  constructor(index: number, kind: CivilCarId, color: number, physics: PhysicsWorld) {
-    const d = CIVIL_DIMS[kind];
+  constructor(index: number, kind: TrafficCarId, color: number, physics: PhysicsWorld) {
+    const d: CarDims = kind === 'patrol' ? POLICE_CARS.patrol : CIVIL_DIMS[kind];
+    const mass = kind === 'patrol' ? POLICE_CARS.patrol.mass : TRAFFIC.mass[kind];
     this.index = index;
     this.kind = kind;
+    this.police = kind === 'patrol';
     this.color = color;
     this.dims = d;
-    this.spec = { length: d.length, width: d.width, mass: TRAFFIC.mass[kind] };
+    this.spec = { length: d.length, width: d.width, mass };
     this.halfLength = d.length / 2;
     this.halfWidth = d.width / 2;
     this.nose = d.frontOverhang;
@@ -166,7 +172,7 @@ export class CivilCar implements Mover {
     this.collider = physics.world.createCollider(
       RAPIER.ColliderDesc.roundCuboid(d.width / 2 - 0.12, h - 0.12, d.length / 2 - 0.12, 0.12)
         .setTranslation(0, h + 0.01, d.wheelbase / 2 + d.frontOverhang - d.length / 2)
-        .setMass(TRAFFIC.mass[kind])
+        .setMass(mass)
         .setCollisionGroups(FILTER.trafficRail)
         .setFriction(TRAFFIC.friction)
         .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
@@ -191,6 +197,7 @@ export class CivilCar implements Mover {
     this.accel = this.shift = this.wantedShift = this.waited = this.alerted = this.calm = 0;
     this.stuck = this.hiddenFor = this.restFor = this.shock = this.strain = this.blink = this.steer = this.ignoreFor = 0;
     this.honkIn = 1;
+    this.watch.reset();
     // L'essieu arrière part derrière l'avant, sur la même voie.
     net.point(this.way, Math.max(0, this.s - this.dims.wheelbase), net.offset(this.way, this.lane), p0);
     this.rx = p0.x;

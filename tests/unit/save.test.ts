@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { stockLook } from '../../src/config/looks';
 import { DEFAULT_OPTIONS } from '../../src/config/options';
 import { XP } from '../../src/config/progression';
+import { PRESSURE } from '../../src/config/pressure';
 import { freshCondition } from '../../src/gameplay/damage';
+import { claimLevel, lookLevel, shelveLevels } from '../../src/gameplay/experience';
 import { buyCar, buyUpgrade, newProgress, setLook, settleContract } from '../../src/gameplay/progress';
 import { storyContract } from '../../src/gameplay/contracts';
 import { formatSave, newSave, parseSave, SAVE, SaveStore, type Vault } from '../../src/save/save';
@@ -31,6 +33,8 @@ const played = () => {
   p.memory = [[3, 0.25], [120, 0.7]];
   p.lessons = ['drive', 'prepare'];
   p.xp = 5000;
+  shelveLevels(p);
+  claimLevel(p, lookLevel('azur'));
   setLook(p, 'paint', 'azur');
   d.options.music = 0.2;
   d.options.units = 'mph';
@@ -43,6 +47,8 @@ describe('sauvegarde', () => {
     const store = new SaveStore(() => vault);
     expect(store.load().status).toBe('new');
     const d = played();
+    expect(d.progress.pending.length).toBeGreaterThan(1);
+    expect(d.progress.cars.pico?.look.paint).toBe('azur');
     expect(store.store(d)).toBe(true);
     const again = new SaveStore(() => vault).load();
     expect(again.status).toBe('loaded');
@@ -114,7 +120,34 @@ describe('sauvegarde', () => {
     expect(p.xp).toBe(7 * XP.perOldWin);
     expect(p.counts.wins).toBe(7);
     expect(p.cars.marlo?.look).toEqual(stockLook());
-    expect(p.paidLevel).toBe(1);
+    expect([p.paidLevel, p.pending]).toEqual([1, []]);
+  });
+
+  it('une partie d’avant la récupération à la main ne perd ni ne redonne rien, et sa pression se déduit des résultats', () => {
+    const read = (over: object) => {
+      const d = JSON.parse(formatSave(played()));
+      delete d.progress.pending;
+      delete d.progress.pressure;
+      Object.assign(d.progress, over);
+      return parseSave(JSON.stringify(d))!.progress;
+    };
+    const strong = read({ story: 6, won: 12, played: 12 });
+    expect(strong.pending).toEqual([]);
+    expect(strong.cars.pico?.look.paint).toBe('azur');
+    expect(shelveLevels(strong)).toEqual([]);
+    expect(strong.pressure).toBe(PRESSURE.resume);
+    expect(read({ story: 2, won: 4, played: 12 }).pressure).toBeLessThan(0.2);
+    expect(read({ story: 0, won: 0, played: 0 }).pressure).toBe(PRESSURE.start);
+  });
+
+  it('des récompenses en attente impossibles sont écartées', () => {
+    const d = JSON.parse(formatSave(played()));
+    d.progress.pending = [3, 3, 'deux', -4, 1, 900, 4.5];
+    d.progress.pressure = 12;
+    const p = parseSave(JSON.stringify(d))!.progress;
+    expect(p.pending).toEqual([3]);
+    expect(p.pressure).toBeGreaterThanOrEqual(0);
+    expect(p.pressure).toBeLessThanOrEqual(1);
   });
 
   it('une XP, un aspect ou un succès inconnus sont écartés', () => {
