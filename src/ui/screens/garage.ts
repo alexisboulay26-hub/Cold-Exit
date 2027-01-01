@@ -2,13 +2,14 @@ import { CAR_IDS, ECONOMY, UPGRADE_IDS, UPGRADES, type UpgradeId } from '../../c
 import { DECALS, LOOK_SLOTS, LOOKS, PAINTS, RIMS, SMOKES, type CarLook, type LookId, type LookSlot } from '../../config/looks';
 import { CAR_NAMES, type PlayerCarId } from '../../config/vehicles';
 import { wear } from '../../gameplay/damage';
-import { looksOf, lookLevel, standing } from '../../gameplay/experience';
-import { needsRepair, repairCost, stockCar, type OwnedCar, type Progress } from '../../gameplay/progress';
+import { carLevel, looksOf, lookLevel, standing } from '../../gameplay/experience';
+import type { OwnedCar } from '../../gameplay/ownedCar';
+import { needsRepair, repairCost, stockCar, type Progress } from '../../gameplay/progress';
 import { ratings, type RatingId } from '../../gameplay/ratings';
 import { tunedSpec, upgradePrice } from '../../gameplay/tuning';
 import { lookName, readyText, waitingText } from '../describe';
 import { el, icon } from '../dom';
-import { formatMoney, t, type TextKey } from '../i18n';
+import { formatMoney, t } from '../i18n';
 import { badge, button, empty, headline, live, pick, pips, Screen, tr } from '../kit';
 import { levelBar } from '../levelBar';
 
@@ -39,6 +40,8 @@ export class GarageScreen extends Screen {
   private notice: (() => string) | null = null;
   /** Panneau « Style » : emplacement choisi, ou `null` quand l'atelier est affiché. */
   private slot: LookSlot | null = null;
+  /** Ce qui défile dans le panneau : la rangée des voitures, ou les échantillons du style. */
+  private strip: HTMLElement | null = null;
   private readonly route: HTMLElement;
   private readonly bar: HTMLElement;
 
@@ -60,13 +63,13 @@ export class GarageScreen extends Screen {
     this.bar = el('span', 'route-level', route.root);
   }
 
-  /** `notice` : première visite, ou sauvegarde impossible. */
-  fill(p: Progress, notice: TextKey | null = null): void {
+  /** `notice` : première visite, succès, ou sauvegarde impossible. */
+  fill(p: Progress, notice: (() => string) | null = null): void {
     this.progress = p;
     this.shown = p.car;
     this.slot = null;
     const { length } = p.pending;
-    this.tell(notice || length ? () => [length ? waitingText(length) : '', notice ? t(notice) : ''].join(' ').trim() : null);
+    this.tell(notice || length ? () => [length ? waitingText(length) : '', notice ? notice() : ''].join(' ').trim() : null);
     this.draw();
   }
 
@@ -77,7 +80,25 @@ export class GarageScreen extends Screen {
 
   /** Après un achat : tout est relu, le choix actif reste en place. */
   refresh(): void {
+    const at = [this.strip?.scrollLeft ?? 0, this.strip?.scrollTop ?? 0] as const;
     this.rebuild(() => this.draw());
+    this.strip?.scrollTo(...at);
+    this.reveal('smooth');
+  }
+
+  override show(): void {
+    super.show();
+    this.reveal('auto');
+  }
+
+  /** Amène le choix actif dans la partie visible : une voiture au milieu de la rangée, un échantillon au plus près. */
+  private reveal(behavior: ScrollBehavior): void {
+    const { strip } = this;
+    const on = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!strip || !on) return;
+    if (!this.slot) strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior });
+    else if (on.offsetTop < strip.scrollTop) strip.scrollTo({ top: on.offsetTop, behavior });
+    else if (on.offsetTop + on.offsetHeight > strip.scrollTop + strip.clientHeight) strip.scrollTo({ top: on.offsetTop + on.offsetHeight - strip.clientHeight, behavior });
   }
 
   private look(car: PlayerCarId): void {
@@ -106,12 +127,16 @@ export class GarageScreen extends Screen {
     empty(panel);
     headline(panel, 'garage.title', p.money);
 
-    const tabs = el('div', 'tabs', panel);
+    const tabs = el('div', 'cars scroller', panel);
+    this.strip = tabs;
+    // La molette fait défiler les voitures.
+    tabs.addEventListener('wheel', (e) => tabs.scrollBy(e.deltaX + e.deltaY, 0), { passive: true });
     for (const id of CAR_IDS) {
       const tab = pick(tabs, `car-${id}`, 'tab', id === shown, () => this.look(id));
       el('b', '', tab, CAR_NAMES[id]);
       const mine = p.cars[id];
-      live(el('small', '', tab), () => (id === p.car ? t('garage.chosen') : mine ? t('garage.owned') : formatMoney(ECONOMY.prices[id])));
+      const price = ECONOMY.prices[id];
+      live(el('small', '', tab), () => (id === p.car ? t('garage.chosen') : mine ? t('garage.owned') : price === null ? t('garage.byRoute', { n: carLevel(id) }) : formatMoney(price)));
     }
     if (owned) this.drawWorkshop(p, owned);
     else this.drawOffer(p);
@@ -212,6 +237,7 @@ export class GarageScreen extends Screen {
   private openStyle(slot: LookSlot | null): void {
     this.slot = slot;
     this.rebuild(() => this.draw());
+    this.reveal('auto');
     if (!slot) this.focus();
   }
 
@@ -225,7 +251,8 @@ export class GarageScreen extends Screen {
     for (const id of LOOK_SLOTS) tr(el('b', '', pick(tabs, `slot-${id}`, 'tab', id === slot, () => this.openStyle(id))), `look.${id}`);
 
     const open = looksOf(p);
-    const grid = el('div', `swatches ${slot}`, panel);
+    const grid = el('div', `swatches scroller ${slot}`, panel);
+    this.strip = grid;
     const add = (id: LookId | null): void => {
       const locked = id !== null && !open.has(id);
       const name = (): string => (id === null ? t('look.stock') : lookName(id));
@@ -260,12 +287,20 @@ export class GarageScreen extends Screen {
     return true;
   }
 
-  /** Voiture pas encore achetée. */
+  /** Voiture que le joueur n'a pas : son prix, ou le palier qui la donne. */
   private drawOffer(p: Progress): void {
     const { panel, shown } = this;
     const price = ECONOMY.prices[shown];
-    const poor = price > p.money;
     const box = el('div', 'purchase', panel);
+    if (price === null) {
+      const level = carLevel(shown);
+      const ready = p.pending.includes(level);
+      live(el('b', 'price', box), () => t('garage.byRoute', { n: level }));
+      button(box, 'plain', 'route.title', this.actions.route, 'route').root.dataset.key = 'to-route';
+      live(el('p', '', box), () => (ready ? t('garage.byRouteReady') : t('garage.byRouteNote', { n: level })));
+      return;
+    }
+    const poor = price > p.money;
     live(el('b', 'price', box), () => formatMoney(price));
     const buy = button(box, 'plain', 'garage.buy', () => this.actions.buy(shown), 'check');
     buy.root.dataset.key = 'buy';

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { FIRST_JOKERS } from '../../src/config/assets';
 import { stockLook } from '../../src/config/looks';
 import { DEFAULT_OPTIONS } from '../../src/config/options';
 import { XP } from '../../src/config/progression';
 import { PRESSURE } from '../../src/config/pressure';
 import { freshCondition } from '../../src/gameplay/damage';
-import { claimLevel, lookLevel, shelveLevels } from '../../src/gameplay/experience';
+import { claimLevel, hasPerk, levelOf, lookLevel, looksOf, rewardsAt, shelveLevels, zonesOf } from '../../src/gameplay/experience';
 import { buyCar, buyUpgrade, newProgress, setLook, settleContract } from '../../src/gameplay/progress';
 import { storyContract } from '../../src/gameplay/contracts';
 import { formatSave, newSave, parseSave, SAVE, SaveStore, type Vault } from '../../src/save/save';
@@ -56,7 +57,7 @@ describe('sauvegarde', () => {
   });
 
   it('un texte abîmé donne une partie neuve, et l’original est gardé à part', () => {
-    for (const text of ['', '{', 'null', '[]', '42', '"x"', '{"v":"2"}', '{"v":3}', '{"v":3,"progress":[]}', '{"v":99,"progress":{}}', formatSave(played()).slice(0, -40)]) {
+    for (const text of ['', '{', 'null', '[]', '42', '"x"', '{"v":"2"}', '{"v":3}', '{"v":3,"progress":[]}', '{"v":4}', '{"v":4,"progress":[]}', '{"v":99,"progress":{}}', formatSave(played()).slice(0, -40)]) {
       const vault = new FakeVault();
       vault.map.set(SAVE.key, text);
       const store = new SaveStore(() => vault);
@@ -95,7 +96,7 @@ describe('sauvegarde', () => {
   });
 
   it('le joueur a toujours la voiture offerte', () => {
-    const out = parseSave('{"v":3,"progress":{"cars":{}}}');
+    const out = parseSave('{"v":4,"progress":{"cars":{}}}');
     expect(out?.progress.cars.marlo).toBeDefined();
     expect(out?.progress).toEqual(newProgress());
   });
@@ -138,6 +139,41 @@ describe('sauvegarde', () => {
     expect(strong.pressure).toBe(PRESSURE.resume);
     expect(read({ story: 2, won: 4, played: 12 }).pressure).toBeLessThan(0.2);
     expect(read({ story: 0, won: 0, played: 0 }).pressure).toBe(PRESSURE.start);
+  });
+
+  it('une partie de la version 3 garde tout ce que l’ancienne route donnait, et reçoit ce que la nouvelle ajoute', () => {
+    // Niveau 14 de l'ancienne route : les trois quartiers, l'atelier, et onze apparences ; le niveau 13 attendait encore.
+    const old = (over: object = {}) => {
+      const d = JSON.parse(formatSave(played()));
+      d.v = 3;
+      for (const key of ['kept', 'jokers']) delete d.progress[key];
+      Object.assign(d.progress, { xp: 11000, paidLevel: 14, pending: [13], money: 5000, achievements: ['first', 'regular', 'plein'], won: 16, played: 20, pressure: 1 }, over);
+      d.progress.cars.marlo.look = { paint: 'sapin', rims: 'minuit', decal: 'bandes', smoke: null };
+      return parseSave(JSON.stringify(d))!.progress;
+    };
+    const p = old();
+    expect(zonesOf(p).sort()).toEqual(['faubourg', 'hauts', 'val']);
+    expect([hasPerk(p, 'repair'), hasPerk(p, 'slot')]).toEqual([true, false]);
+    expect(p.cars.marlo?.look).toMatchObject({ paint: 'sapin', rims: 'minuit', decal: 'bandes' });
+    expect(looksOf(p).has('bleue')).toBe(false);
+    // Jokers de départ, et ceux des succès déjà réussis.
+    expect(p.jokers).toEqual({ ...FIRST_JOKERS, scanner: FIRST_JOKERS.scanner + 1, plates: FIRST_JOKERS.plates + 1 });
+    // Rien n'est versé deux fois : aucun palier déjà passé qui ne donnerait que de l'argent ou un bon.
+    for (const n of p.pending.filter((n) => n <= 14 && n !== 13)) expect(rewardsAt(n).some((r) => r.kind !== 'money' && r.kind !== 'voucher'), `palier ${n}`).toBe(true);
+    expect(p.pending).toContain(3);
+    expect(p.money).toBe(5000);
+    expect(p.pressure).toBe(PRESSURE.older);
+    // La route demande moins d'XP par palier : le joueur ne recule jamais.
+    expect(levelOf(p)).toBeGreaterThanOrEqual(14);
+    shelveLevels(p);
+    while (p.pending.length) expect(claimLevel(p, p.pending[0])).toBe(true);
+    expect(p.cars.moineau).toBeDefined();
+    expect(zonesOf(p).sort()).toEqual(['faubourg', 'hauts', 'val']);
+    // Une fois convertie, la partie ne bouge plus.
+    expect(parseSave(formatSave({ progress: p, options: { ...DEFAULT_OPTIONS } }))!.progress).toEqual(p);
+    // Une partie terminée garde les deux avantages et toutes les apparences.
+    const done = old({ xp: 40000, paidLevel: 27, pending: [] });
+    expect([hasPerk(done, 'repair'), hasPerk(done, 'slot'), looksOf(done).has('or')]).toEqual([true, true, true]);
   });
 
   it('des récompenses en attente impossibles sont écartées', () => {

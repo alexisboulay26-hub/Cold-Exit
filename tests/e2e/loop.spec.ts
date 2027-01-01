@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ECONOMY } from '../../src/config/economy';
 import { expectState, openGame, progress, reload, type Kept } from './helpers';
 
 const press = (page: Page, name: string | RegExp): Promise<void> => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
@@ -70,6 +71,68 @@ test('un achat se paie une fois et survit au rechargement', async ({ page }) => 
   // La voiture choisie est bien celle qu'on conduit.
   await toTheWheel(page);
   expect(await page.evaluate(() => (window.__game.run.car as unknown as { spec: { id: string } }).spec.id)).toBe('pico');
+  expect(watch.errors).toEqual([]);
+});
+
+test('un joker choisi est dépensé au départ, et un joker épuisé s’explique', async ({ page }) => {
+  const watch = await openGame(page);
+  const stock = async (): Promise<Record<string, number>> => (await progress(page) as unknown as { jokers: Record<string, number> }).jokers;
+  await resumeWith(page, { money: 2500, story: 1, won: 1, played: 1, lessons: ['garage', 'prepare', 'patrols', 'memory'], achievements: ['first'], jokers: { scanner: 2, gate: 0, plates: 1, relay: 0, decoy: 1 } } as never);
+  const plan = async (): Promise<void> => {
+    await press(page, 'Prochain contrat');
+    await press(page, 'Préparer');
+    await expectState(page, 'prepare');
+  };
+  await plan();
+  const tile = (id: string) => page.locator(`[data-key="asset-${id}"]`);
+  await expect(tile('scanner')).toContainText('2');
+  // Plus en réserve : le jeu dit où en gagner, et rien n'est pris.
+  await tile('relay').click({ force: true });
+  await expect(page.locator('.prepare .info')).toContainText('se gagnent sur la route');
+  await expect(tile('relay')).toHaveAttribute('aria-pressed', 'false');
+  await tile('scanner').click();
+  await tile('plates').click();
+  await expect(page.locator('.prepare')).toContainText('Jokers 2/2');
+  await tile('decoy').click();
+  await expect(page.locator('.prepare .info')).toContainText('jokers au plus');
+  expect(await stock(), 'rien n’est dépensé avant le départ').toMatchObject({ scanner: 2, plates: 1 });
+  await press(page, 'En place');
+  await expectState(page, 'drive');
+  expect(await stock()).toEqual({ scanner: 1, gate: 0, plates: 0, relay: 0, decoy: 1 });
+  expect(await page.evaluate(() => (window.__game.run as unknown as { setup: { assets: object } }).setup.assets)).toMatchObject({ scanner: true, falsePlates: true, fakeAlert: false });
+  // Raté : le résultat dit ce qui est parti, et « Recommencer » ne dépense rien.
+  await page.evaluate(() => window.__game.surrender(240));
+  await expectState(page, 'result');
+  await expect(page.locator('.result .notes')).toContainText('Jokers dépensés : Scanner, Fausses plaques');
+  await press(page, 'Recommencer');
+  await expectState(page, 'drive');
+  expect(await stock()).toMatchObject({ scanner: 1, plates: 0, decoy: 1 });
+  expect(await page.evaluate(() => (window.__game.run as unknown as { setup: { assets: object } }).setup.assets)).toMatchObject({ scanner: false, falsePlates: false });
+  // Dépensés pour de bon, même après un rechargement.
+  await reload(page);
+  expect(await stock()).toMatchObject({ scanner: 1, plates: 0, decoy: 1 });
+  expect(watch.errors).toEqual([]);
+});
+
+test('une voiture de la route ne s’achète pas', async ({ page }) => {
+  const watch = await openGame(page);
+  await resumeWith(page, { money: 500_000, story: 3, won: 3, played: 3 });
+  await expect(page.locator('.cars .tab')).toHaveCount(10);
+  await press(page, /^Nocturne 12/);
+  await expect(page.locator('.purchase')).toContainText('palier 50');
+  await expect(page.getByRole('button', { name: 'Acheter' })).toHaveCount(0);
+  await press(page, /^Tonnerre V8/);
+  await press(page, 'Acheter');
+  await expect.poll(async () => (await progress(page)).car).toBe('tonnerre');
+  // Feuilleter tout le garage ne remplit pas la mémoire d'un téléphone : trois voitures au plus y restent.
+  const tabs = page.locator('.cars .tab');
+  for (let i = 0; i < 10; i++) {
+    await tabs.nth(i).click();
+    await expect(tabs.nth(i)).toHaveAttribute('aria-pressed', 'true');
+  }
+  const loaded = await page.evaluate(() => (window.__game as unknown as { engine: { runView: { fleet: { loaded: string[] } } } }).engine.runView.fleet.loaded);
+  const mine = Object.keys(ECONOMY.prices);
+  expect(loaded.filter((id) => mine.includes(id)).length).toBeLessThanOrEqual(3);
   expect(watch.errors).toEqual([]);
 });
 

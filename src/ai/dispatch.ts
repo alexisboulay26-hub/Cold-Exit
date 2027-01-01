@@ -1,7 +1,7 @@
 import { PATROL } from '../config/patrol';
 import { ALERT, DISPATCH, MEMORY, PERCEPTION, POLICE_THINK, ROADBLOCK, SEARCH, SPAWN, TACTICS, UNIT } from '../config/police';
 import { TRAFFIC } from '../config/traffic';
-import { POLICE_CARS } from '../config/vehicles';
+import { POLICE_CARS, type VehicleSpec } from '../config/vehicles';
 import { Emitter } from '../core/events';
 import { clamp01, wrapAngle } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -43,15 +43,33 @@ export interface PoliceEvents {
   joined: { unit: number; car: object; offence: Offence };
 }
 
-/** Moyens de la police pour ce contrat : unités en plus à chaque niveau, puis facteurs de durée ou de vitesse. */
+/** Moyens de la police pour ce contrat : des nombres, puis des facteurs autour de 1. */
 export interface Force {
+  /** Unités en plus à chaque niveau d'alerte, et poursuivants directs en plus. */
   units: number;
+  chasers: number;
+  /** Niveau d'alerte où arrivent les barrages et les contacts coordonnés. */
+  toughFrom: number;
+  /** Couple des moteurs et adhérence des pneus de ses voitures. */
+  power: number;
+  grip: number;
+  /** Portée de vue. */
+  sight: number;
+  /** Temps à passer hors de vue, vitesse de la zone de recherche, durée d'une arrestation. */
   hidden: number;
   growth: number;
   arrest: number;
-  /** Répit entre deux barrages. */
+  /** Répit entre deux barrages, et entre deux contacts coordonnés. */
   blocks: number;
+  rams: number;
 }
+
+/** Voiture de police préparée pour ce contrat. */
+export const prepared = (spec: VehicleSpec, { power, grip }: Pick<Force, 'power' | 'grip'>): VehicleSpec => ({
+  ...spec,
+  engine: { ...spec.engine, torque: spec.engine.torque.map(([rpm, nm]) => [rpm, nm * power] as const) },
+  tires: { ...spec.tires, gripFront: spec.tires.gripFront * grip, gripRear: spec.tires.gripRear * grip },
+});
 
 /** Ce dont la police a besoin du monde. */
 export interface PoliceGround {
@@ -136,8 +154,7 @@ export class Police implements UnitWorld {
   /** Barrage en préparation : connu du scanner avant l'annonce. */
   planned: { edge: number; x: number; z: number; wait: number } | null = null;
 
-  private more = 0;
-  private blockPace = 1;
+  private readonly force: Force;
   private readonly ground: PoliceGround;
   private readonly player: Vehicle;
   private readonly playerMover: Mover;
@@ -163,7 +180,7 @@ export class Police implements UnitWorld {
   /** Infraction qui vient de trahir le joueur, dite à la radio. */
   private cause: Offence | null = null;
 
-  constructor(ground: PoliceGround, player: Vehicle, playerMover: Mover, memory: StreetMemory, rng: Rng) {
+  constructor(ground: PoliceGround, player: Vehicle, playerMover: Mover, memory: StreetMemory, rng: Rng, force: Force) {
     this.ground = ground;
     this.graph = ground.graph;
     this.physics = ground.physics;
@@ -171,35 +188,31 @@ export class Police implements UnitWorld {
     this.playerMover = playerMover;
     this.memory = memory;
     this.rng = rng;
+    this.force = force;
+    this.zone.needed = SEARCH.hiddenTime * force.hidden;
+    this.zone.growth = SEARCH.growth * force.growth;
+    this.gauge.pace = force.arrest;
     this.prediction = new Prediction(ground.graph);
     this.visited = new Float32Array(ground.graph.nodes.length);
-    const total = ALERT.units[ALERT.units.length - 1];
+    const total = Math.min(ALERT.most, ALERT.units[ALERT.units.length - 1] + force.units);
+    const [patrol, interceptor] = [prepared(POLICE_CARS.patrol, force), prepared(POLICE_CARS.interceptor, force)];
     for (let i = 0; i < total; i++) {
-      const car = new Vehicle(ground.physics, i < ALERT.units[1] ? POLICE_CARS.patrol : POLICE_CARS.interceptor, SPAWN.depot + i * 10, 0, SPAWN.depot, 0);
+      const car = new Vehicle(ground.physics, i < ALERT.units[1] ? patrol : interceptor, SPAWN.depot + i * 10, 0, SPAWN.depot, 0);
       const unit = new PoliceUnit(i, car, this);
       unit.retire();
       this.units.push(unit);
     }
   }
 
-  /** Adresse du moment : elle baisse au bout d'une longue poursuite. */
+  /** Adresse du moment : de meilleurs pneus permettent d'aller plus vite, et elle baisse au bout d'une longue poursuite. */
   get skill(): number {
     const { from, full, loss } = TACTICS.tired;
-    return this.baseSkill * (1 - loss * clamp01((this.chased - from) / (full - from)));
-  }
-
-  /** Moyens accordés pour ce contrat, avant `begin`. */
-  set force(f: Force) {
-    this.more = f.units;
-    this.blockPace = f.blocks;
-    this.zone.needed = SEARCH.hiddenTime * f.hidden;
-    this.zone.growth = SEARCH.growth * f.growth;
-    this.gauge.pace = f.arrest;
+    return this.baseSkill * this.force.grip * (1 - loss * clamp01((this.chased - from) / (full - from)));
   }
 
   /** Unités à engager au niveau d'alerte courant. */
   private get wanted(): number {
-    return Math.min(this.units.length, ALERT.units[this.level - 1] + this.more);
+    return Math.min(this.units.length, ALERT.units[this.level - 1] + this.force.units);
   }
 
   get wet(): boolean {
@@ -645,7 +658,7 @@ export class Police implements UnitWorld {
     const rank = (u: PoliceUnit): number => this.toContact(u) - (u.role === 'chaser' ? DISPATCH.chaserBias : 0);
     list.sort((a, b) => rank(a) - rank(b));
     const speed = Math.hypot(c.vx, c.vz);
-    const near = TACTICS.chasers[this.level - 1];
+    const near = TACTICS.chasers[this.level - 1] + this.force.chasers;
     list.forEach((u, i) => {
       u.state.go('pursuit');
       u.slot = i;
@@ -674,14 +687,14 @@ export class Police implements UnitWorld {
     this.ram(list);
   }
 
-  /** Niveau 3 : un seul contact à la fois, donné par l'unité la mieux placée. */
+  /** Un seul contact à la fois, donné par l'unité la mieux placée. */
   private ram(list: readonly PoliceUnit[]): void {
-    if (this.level < 3 || Math.hypot(this.contact.vx, this.contact.vz) < TACTICS.ramSpeed) return;
+    if (this.level < this.force.toughFrom || Math.hypot(this.contact.vx, this.contact.vz) < TACTICS.ramSpeed) return;
     for (const u of list) if (u.ramming > 0) return;
     for (const u of list) {
       if (u.role !== 'chaser' || !u.sees || u.ramWait > 0 || this.toContact(u) > TACTICS.ramRange) continue;
       u.ramming = UNIT.ram.time;
-      for (const o of list) o.ramWait = TACTICS.ramCooldown;
+      for (const o of list) o.ramWait = TACTICS.ramCooldown * this.force.rams;
       return;
     }
   }
@@ -940,8 +953,8 @@ export class Police implements UnitWorld {
     // Alerte retombée : les renforts quittent la scène un par un, hors de vue.
     if (this.activeCount > wanted) this.idlest()?.retire();
     if (this.mode === 'lost' || this.fillWait > 0 || this.activeCount >= wanted) return;
-    // Au niveau 3, les deux dernières voitures arrivent si possible en barrage.
-    if (this.level === 3 && !this.blocks.length && this.fillIn < DISPATCH.waitForBlock) {
+    // Les deux dernières voitures arrivent si possible en barrage.
+    if (this.level >= this.force.toughFrom && this.activeCount >= wanted - 2 && !this.blocks.length && this.fillIn < DISPATCH.waitForBlock) {
       this.fillIn++;
       return;
     }
@@ -1015,12 +1028,12 @@ export class Police implements UnitWorld {
       const free = this.freeUnits();
       // Le joueur a changé de route entre-temps, ou il arrive déjà : on renonce et on recommence.
       if (this.mode !== 'pursuit' || free.length < 2 || this.prediction.edges[edge] <= 0) this.blockIn = DISPATCH.roadblock.changed;
-      else if (this.buildBlock(edge, free[0], free[1])) this.blockIn = ROADBLOCK.cooldown * this.blockPace;
+      else if (this.buildBlock(edge, free[0], free[1])) this.blockIn = ROADBLOCK.cooldown * this.force.blocks;
       else this.blockIn = DISPATCH.roadblock.failed;
       return;
     }
     this.blockIn -= TACTICS.orderEvery;
-    if (this.level < 3 || this.mode !== 'pursuit' || this.blocks.length || this.blockIn > 0 || this.fillWait > 0) return;
+    if (this.level < this.force.toughFrom || this.mode !== 'pursuit' || this.blocks.length || this.blockIn > 0 || this.fillWait > 0) return;
     if (this.freeUnits().length >= 2) this.planBlock();
   }
 

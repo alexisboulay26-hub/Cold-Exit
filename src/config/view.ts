@@ -4,6 +4,8 @@ export const VIEW = {
   far: 2700,
   /** Distances de changement de finesse des voitures (m). */
   car: { full: 13, middle: { low: 24, medium: 36, high: 42 }, wheelsFull: 13, wheelsMiddle: 28, wheelsFar: 80 },
+  /** Voitures du joueur gardées en mémoire : les dernières regardées au garage. */
+  playerCars: 3,
   /** Portée d'affichage des voitures garées, selon la qualité (m). */
   parked: { low: 90, medium: 150, high: 175 },
   /** Portée d'affichage des passants, selon la qualité (m). */

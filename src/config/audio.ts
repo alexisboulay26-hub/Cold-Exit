@@ -16,9 +16,15 @@ export interface EngineVoice {
 
 export const ENGINE_VOICES: Record<PlayerCarId, EngineVoice> = {
   marlo: { cylinders: 4, uneven: 0.03, pipe: [[92, 0.5, 20], [185, 0.7, 15], [345, 0.85, 11], [640, 0.75, 7], [1150, 0.52, 4.5], [1900, 0.3, 3]], growl: 0.42, bright: 3700, gain: 1 },
+  moineau: { cylinders: 3, uneven: 0.04, pipe: [[88, 0.52, 21], [176, 0.72, 15], [330, 0.84, 11], [600, 0.72, 7], [1050, 0.46, 4.5], [1750, 0.24, 3]], growl: 0.46, bright: 3200, gain: 0.96 },
   pico: { cylinders: 4, uneven: 0.015, pipe: [[122, 0.42, 17], [255, 0.7, 13], [470, 0.85, 9], [880, 0.8, 6], [1550, 0.55, 4], [2500, 0.3, 2.6]], growl: 0.38, bright: 4600, gain: 0.96 },
+  lumen: { cylinders: 4, uneven: 0.05, pipe: [[80, 0.56, 22], [162, 0.78, 16], [300, 0.86, 12], [560, 0.68, 7.5], [980, 0.42, 4.8], [1600, 0.22, 3.1]], growl: 0.5, bright: 2900, gain: 1 },
   bastion: { cylinders: 6, uneven: 0.05, pipe: [[78, 0.55, 23], [152, 0.85, 17], [290, 0.85, 12], [530, 0.66, 8], [980, 0.42, 5], [1600, 0.22, 3.2]], growl: 0.44, bright: 3100, gain: 1.05 },
+  mastoc: { cylinders: 8, uneven: 0.12, pipe: [[66, 0.6, 27], [132, 0.9, 20], [248, 0.88, 14], [460, 0.68, 9], [850, 0.42, 5.5], [1450, 0.22, 3.4]], growl: 0.5, bright: 3000, gain: 1.06 },
   vesper: { cylinders: 8, uneven: 0.17, pipe: [[74, 0.55, 25], [146, 0.85, 19], [262, 0.95, 14], [490, 0.85, 9], [920, 0.62, 6], [1700, 0.38, 3.6]], growl: 0.48, bright: 4300, gain: 1.05 },
+  ravin: { cylinders: 5, uneven: 0.06, pipe: [[104, 0.48, 18], [214, 0.78, 14], [402, 0.92, 10], [760, 0.84, 6.5], [1380, 0.6, 4.2], [2250, 0.34, 2.8]], growl: 0.44, bright: 4500, gain: 1 },
+  tonnerre: { cylinders: 8, uneven: 0.24, pipe: [[62, 0.66, 30], [124, 0.95, 22], [228, 0.98, 16], [430, 0.82, 10], [820, 0.56, 6], [1500, 0.32, 3.6]], growl: 0.54, bright: 3800, gain: 1.08 },
+  nocturne: { cylinders: 12, uneven: 0.01, pipe: [[108, 0.4, 18], [226, 0.7, 14], [438, 0.95, 10], [860, 0.98, 7], [1640, 0.74, 4.6], [2700, 0.46, 2.9]], growl: 0.34, bright: 5200, gain: 1.04 },
 };
 
 /** Tout le son est calculé par le jeu. Niveaux de 0 à 1 avant les volumes du joueur. */

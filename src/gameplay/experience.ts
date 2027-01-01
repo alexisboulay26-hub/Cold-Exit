@@ -1,29 +1,38 @@
 import type { Contract } from '../config/contracts';
 import { UPGRADE_IDS, UPGRADES } from '../config/economy';
-import { MAX_ASSETS } from '../config/assets';
+import { ASSET_IDS, MAX_ASSETS, MAX_STOCK } from '../config/assets';
 import type { LookId } from '../config/looks';
 import type { ZoneId } from '../config/outskirts';
 import type { HideoutId } from '../config/places';
+import type { PlayerCarId } from '../config/vehicles';
 import {
-  ACHIEVEMENTS, BEST_COUNTS, COUNT_IDS, DAILY, LEVELS, PERKS, ROUTE, SCORE, TALLY, XP, type AchievementDef, type AchievementId, type CountId, type PerkId, type Reward,
+  ACHIEVEMENTS, BEST_COUNTS, COUNT_IDS, DAILY, LEVELS, PERKS, ROUTE, SCORE, TALLY, XP, type AchievementDef, type AchievementId, type CountId, type JokerGift, type PerkId, type Reward,
 } from '../config/progression';
-import { clamp01 } from '../core/math';
+import { clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
 import { aimReached, objectivesOf, type Objective } from './objectives';
+import { newCar } from './ownedCar';
 import type { Progress } from './progress';
 import type { RunResult } from './run';
 
 export type Counts = Record<CountId, number>;
 export const noCounts = (): Counts => Object.fromEntries(COUNT_IDS.map((id) => [id, 0])) as Counts;
 
-// --- niveaux --------------------------------------------------------------------------
+// --- paliers --------------------------------------------------------------------------
 
-/** XP à gagner pour passer du niveau `n` au suivant. */
-export const stepOf = (n: number): number => (n >= LEVELS.last ? LEVELS.beyond : XP.first + XP.more * (n - 1));
+/** XP à gagner pour passer du palier `n` au suivant, lue sur la courbe. */
+export function stepOf(n: number): number {
+  const { curve } = XP;
+  const i = curve.findIndex(([at]) => at >= n);
+  if (i < 0) return curve[curve.length - 1][1];
+  if (i === 0) return curve[0][1];
+  const [[a, from], [b, to]] = [curve[i - 1], curve[i]];
+  return Math.round(lerp(from, to, (n - a) / (b - a)));
+}
 
 export interface Standing {
   level: number;
-  /** XP gagnée depuis le début de ce niveau, et XP qu'il demande. */
+  /** XP gagnée depuis le début de ce palier, et XP qu'il demande. */
   into: number;
   step: number;
 }
@@ -37,8 +46,17 @@ export function standing(xp: number): Standing {
 
 export const levelOf = (p: Progress): number => standing(p.xp).level;
 
-/** Récompenses d'un niveau. Après la route, chaque niveau rapporte encore de l'argent. */
-export const rewardsAt = (level: number): readonly Reward[] => ROUTE[level] ?? (level > LEVELS.last ? [{ kind: 'money', amount: LEVELS.beyondPay }] : []);
+/** Récompenses d'un palier. Après la route, chaque palier rapporte encore de l'argent et un joker. */
+export const rewardsAt = (level: number): readonly Reward[] =>
+  ROUTE[level] ?? (level > LEVELS.last ? [{ kind: 'money', amount: LEVELS.beyondPay }, { kind: 'joker', gifts: [[ASSET_IDS[level % ASSET_IDS.length], 1]] }] : []);
+
+/** Ce que le joueur possède pour de bon, d'une ancienne route de récompenses. */
+export interface Kept {
+  zones: ZoneId[];
+  looks: LookId[];
+  perks: PerkId[];
+}
+export const nothingKept = (): Kept => ({ zones: [], looks: [], perks: [] });
 
 /** Récompenses déjà récupérées par le joueur. */
 function* claimed(p: Progress): Generator<Reward> {
@@ -46,31 +64,38 @@ function* claimed(p: Progress): Generator<Reward> {
 }
 
 export function zonesOf(p: Progress): ZoneId[] {
-  const out: ZoneId[] = [];
-  for (const r of claimed(p)) if (r.kind === 'zone') out.push(r.zone);
-  return out;
+  const out = new Set(p.kept.zones);
+  for (const r of claimed(p)) if (r.kind === 'zone') out.add(r.zone);
+  return [...out];
 }
 
 export function looksOf(p: Progress): Set<LookId> {
-  const out = new Set<LookId>();
+  const out = new Set(p.kept.looks);
   for (const r of claimed(p)) if (r.kind === 'look') for (const id of r.ids) out.add(id);
   return out;
 }
 
 export function hasPerk(p: Progress, perk: PerkId): boolean {
   for (const r of claimed(p)) if (r.kind === 'perk' && r.perk === perk) return true;
-  return false;
+  return p.kept.perks.includes(perk);
 }
 
+/** Nombre de jokers que le joueur peut prendre pour un contrat ordinaire. */
 export const assetSlots = (p: Progress): number => MAX_ASSETS + (hasPerk(p, 'slot') ? PERKS.slot : 0);
 
-/** Niveau où une récompense s'obtient. */
+/** Palier où une récompense s'obtient. */
 export function levelFor(wanted: (r: Reward) => boolean): number {
   for (let n = 2; n <= LEVELS.last; n++) if (rewardsAt(n).some(wanted)) return n;
   return Infinity;
 }
 export const zoneLevel = (zone: ZoneId): number => levelFor((r) => r.kind === 'zone' && r.zone === zone);
 export const lookLevel = (id: LookId): number => levelFor((r) => r.kind === 'look' && r.ids.includes(id));
+export const carLevel = (car: PlayerCarId): number => levelFor((r) => r.kind === 'car' && r.car === car);
+
+/** Ajoute des jokers à la réserve du joueur. */
+function giveJokers(p: Progress, gifts: readonly JokerGift[]): void {
+  for (const [id, n] of gifts) p.jokers[id] = Math.min(MAX_STOCK, p.jokers[id] + n);
+}
 
 /** Met de côté les récompenses des niveaux qui viennent d'être atteints : c'est au joueur de les récupérer. Renvoie ces niveaux. */
 export function shelveLevels(p: Progress): number[] {
@@ -81,7 +106,7 @@ export function shelveLevels(p: Progress): number[] {
   return out;
 }
 
-/** Le joueur récupère la récompense d'un niveau : argent et bons sont versés, le reste s'ouvre. `false` s'il n'y a rien à prendre. */
+/** Le joueur récupère la récompense d'un palier : argent, bons, jokers et voiture sont donnés, le reste s'ouvre. `false` s'il n'y a rien à prendre. */
 export function claimLevel(p: Progress, level: number): boolean {
   const i = p.pending.indexOf(level);
   if (i < 0) return false;
@@ -89,6 +114,8 @@ export function claimLevel(p: Progress, level: number): boolean {
   for (const r of rewardsAt(level)) {
     if (r.kind === 'money') p.money += r.amount;
     else if (r.kind === 'voucher') p.vouchers += r.count;
+    else if (r.kind === 'joker') giveJokers(p, r.gifts);
+    else if (r.kind === 'car') p.cars[r.car] ??= newCar();
   }
   return true;
 }
@@ -125,13 +152,14 @@ export function achievementValue(p: Progress, a: AchievementDef): number {
   }
 }
 
-/** Accorde les succès qui viennent d'être atteints, avec leur XP. */
+/** Accorde les succès qui viennent d'être atteints, avec leur XP et leurs jokers. */
 export function claimAchievements(p: Progress): AchievementDef[] {
   const out: AchievementDef[] = [];
   for (const a of ACHIEVEMENTS) {
     if (p.achievements.includes(a.id) || achievementValue(p, a) < a.value) continue;
     p.achievements.push(a.id);
     p.xp += a.xp;
+    giveJokers(p, [a.joker]);
     out.push(a);
   }
   return out;
@@ -175,7 +203,7 @@ export type XpLine =
   | { kind: 'contract' | 'failed' | 'allDaily'; xp: number }
   | { kind: 'objective'; xp: number; aim: Objective }
   | { kind: 'daily'; xp: number; mission: DailyMission }
-  | { kind: 'achievement'; xp: number; id: AchievementId };
+  | { kind: 'achievement'; xp: number; id: AchievementId; joker: JokerGift };
 
 export interface XpReport {
   /** Taux de réussite, 0 à 100. */
@@ -184,7 +212,7 @@ export interface XpReport {
   total: number;
   before: Standing;
   after: Standing;
-  /** Niveaux gagnés à l'instant : leurs récompenses attendent le joueur. */
+  /** Paliers gagnés à l'instant : leurs récompenses attendent le joueur. */
   gained: number[];
   objectives: { aim: Objective; reached: boolean }[];
 }
@@ -251,6 +279,6 @@ export function settleExperience(p: Progress, c: Contract, r: RunResult, hideout
   }
   p.xp += lines.reduce((sum, l) => sum + l.xp, 0);
   // Un succès peut faire passer un niveau, mais jamais en débloquer un autre : un seul passage suffit.
-  for (const a of claimAchievements(p)) lines.push({ kind: 'achievement', xp: a.xp, id: a.id });
+  for (const a of claimAchievements(p)) lines.push({ kind: 'achievement', xp: a.xp, id: a.id, joker: a.joker });
   return { rate, lines, total: lines.reduce((sum, l) => sum + l.xp, 0), before, after: standing(p.xp), gained: shelveLevels(p), objectives };
 }

@@ -1,12 +1,13 @@
+import { ASSET_IDS } from '../config/assets';
 import { STORY } from '../config/contracts';
-import { ECONOMY, UPGRADE_IDS, UPGRADES } from '../config/economy';
+import { UPGRADE_IDS, UPGRADES } from '../config/economy';
 import type { PlayerCarId } from '../config/vehicles';
 import { Rng } from '../core/rng';
 import type { CityWorld } from '../gameplay/cityWorld';
 import { assetSlots, claimLevel, zonesOf } from '../gameplay/experience';
 import { assetLimit, brief, defaultChoice, planRun, type Choice } from '../gameplay/planning';
 import {
-  board, buyCar, buyUpgrade, claimAtGarage, currentCar, currentSpec, keepMemory, newProgress, policeMemory, repair, settleContract, unlockedAssets, watchedHideouts,
+  board, buyCar, buyUpgrade, claimAtGarage, currentCar, currentSpec, keepMemory, newProgress, policeMemory, repair, settleContract, spendJokers, watchedHideouts,
   type Progress, type Settlement,
 } from '../gameplay/progress';
 import { upgradePrice } from '../gameplay/tuning';
@@ -39,7 +40,7 @@ export interface CareerOptions {
   skill?: number;
   /** Voiture visée : le joueur économise jusqu'à pouvoir l'acheter. Sinon il améliore la sienne. */
   goal?: PlayerCarId | null;
-  /** Le pilote prend des atouts et varie ses planques. */
+  /** Le pilote dépense ses jokers et varie ses planques. */
   assets?: boolean;
   after?: (p: Progress, step: CareerStep) => void;
 }
@@ -66,9 +67,9 @@ export function playCareer(world: CityWorld, seed: number, o: CareerOptions = {}
       const free = b.hideouts.filter((h) => !h.watched);
       choice.hideout = rng.pick(free).id;
       choice.post = rng.int(0, 2);
-      choice.assets = unlockedAssets(p).sort(() => rng.next() - 0.5).slice(0, assetLimit(contract, assetSlots(p)));
-      // Le pilote ne sait pas changer de voiture : cet atout serait perdu.
-      choice.assets = choice.assets.filter((a) => a !== 'relay');
+      // Le pilote ne sait pas changer de voiture : ce joker serait perdu.
+      const useful = ASSET_IDS.filter((a) => a !== 'relay' && p.jokers[a] > 0);
+      choice.assets = spendJokers(p, useful.sort(() => rng.next() - 0.5).slice(0, assetLimit(contract, assetSlots(p))));
     }
     const memory = policeMemory(p, graph.edges.length);
     if (o.pressure !== undefined) p.pressure = o.pressure;
@@ -76,16 +77,14 @@ export function playCareer(world: CityWorld, seed: number, o: CareerOptions = {}
     const setup = planRun(b, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory, watched, pressure: p.pressure }, `${contract.id}-${p.played}-${seed}`);
     const report = playRun(world, setup, o.skill ?? rng.range(0.85, 1), rng.fork(`pilote-${k}`), { seed: k, limit: 900, details: true });
     if (!report.outcome) throw new Error(`fuite sans fin : ${contract.id}, ${report.error}\n${report.log.slice(-LAST_WORDS).join('\n')}`);
-    const settlement = settleContract(p, contract, report.outcome, choice.hideout, `2027-01-${String(1 + Math.floor(k / RUNS_A_DAY)).padStart(2, '0')}`);
+    const settlement = settleContract(p, contract, report.outcome, choice.hideout, `2027-01-${String(1 + Math.floor(k / RUNS_A_DAY)).padStart(2, '0')}`, choice.assets);
     keepMemory(p, memory);
     const money = p.money;
     const bought: string[] = [];
     if (repair(p)) bought.push('réparation');
     const { goal } = o;
-    if (goal && !p.cars[goal] && ECONOMY.prices[goal] <= p.money) {
-      buyCar(p, goal);
-      bought.push(goal);
-    } else if (!goal || p.cars[goal]) {
+    if (goal && buyCar(p, goal)) bought.push(goal);
+    else if (!goal || p.cars[goal]) {
       for (const id of UPGRADE_IDS) {
         const price = upgradePrice(p.car, currentCar(p).upgrades[id]);
         if (price !== null && price < p.money * 0.6 && currentCar(p).upgrades[id] < UPGRADES.max && buyUpgrade(p, id)) bought.push(id);

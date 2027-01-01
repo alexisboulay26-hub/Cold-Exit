@@ -355,6 +355,17 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4em;
 }
+/* Les voitures : une rangée qui défile, la dernière visible est coupée pour le montrer. */
+.cars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 1.2em) / 3.55);
+  gap: 0.4em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15em 0.15em 0.35em;
+  margin-inline: -0.15em;
+}
 .tab {
   display: flex;
   flex-direction: column;
@@ -708,11 +719,15 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .assets .pick {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto auto;
+  justify-content: center;
   justify-items: center;
-  gap: 0.25em;
+  gap: 0.25em 0.3em;
   padding-inline: 0.25em;
   text-align: center;
+}
+.assets .pick b {
+  grid-area: 2 / 1 / 3 / 3;
 }
 .assets .icon {
   width: 1.55em;
@@ -720,6 +735,19 @@
 }
 .assets b {
   font-size: 1em;
+}
+/* Jokers en réserve, à côté de chaque dessin. */
+.assets .badge {
+  position: static;
+  grid-area: 1 / 2;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding-inline: 0.3em;
+  border: 0;
+}
+.assets .pick[data-left='0'] .badge {
+  color: var(--muted);
+  background: #11171b;
 }
 
 /* --- résultat ----------------------------------------------------------------------- */
@@ -1217,7 +1245,11 @@
 .swatches {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 0.28em;
+  /* Les peintures sont nombreuses : elles défilent quand l'écran est bas. */
+  min-height: 0;
+  overflow-y: auto;
 }
 .swatch {
   display: flex;

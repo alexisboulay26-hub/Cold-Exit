@@ -234,7 +234,7 @@ export class Run {
     this.playerMover = new CarMover(this.car);
     this.valet = new AiDriver(this.car, world.physics, world.graph);
     const rng = new Rng(setup.seed);
-    this.police = new Police(world, this.car, this.playerMover, setup.memory, rng.fork('police'));
+    this.police = new Police(world, this.car, this.playerMover, setup.memory, rng.fork('police'), setup.force);
     for (const u of this.police.units) for (const c of u.car.colliders) this.policeColliders.add(c.handle);
     this.vehicles.push(this.playerMover, ...this.police.units.map((u) => u.mover));
     const { relay } = setup.assets;
@@ -253,12 +253,11 @@ export class Run {
     v.night = setup.night;
     v.rain = setup.rain;
     v.headlights = this.headlights;
-    v.notice = setup.spec.visibility;
+    v.notice = setup.spec.visibility * setup.force.sight;
     this.police.falsePlates = setup.assets.falsePlates;
     this.police.reinforceDelay = setup.assets.fakeAlert ? RUN.fakeAlertDelay : 0;
     this.police.ramp = setup.ramp;
     this.police.baseSkill = setup.skill;
-    this.police.force = setup.force;
     this.police.witnesses = setup.witnesses;
     if (setup.assets.gate) world.setGate(setup.assets.gate, true);
     this.police.events.on('level', ({ level }) => (this.maxLevel = Math.max(this.maxLevel, level)));

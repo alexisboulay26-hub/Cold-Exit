@@ -2,13 +2,14 @@ import { FRAGILE, type Contract } from '../config/contracts';
 import { DAMAGE } from '../config/damage';
 import { ECONOMY } from '../config/economy';
 import { MEMORY } from '../config/police';
+import { PERKS } from '../config/progression';
 import type { PlayerCarId } from '../config/vehicles';
 import { clamp, clamp01 } from '../core/math';
 import { wear, type CarCondition } from './damage';
 import { aimReached } from './objectives';
 import type { RunResult } from './run';
 
-export type PayLineId = 'base' | 'intact' | 'quiet' | 'fresh' | 'goal' | 'broken';
+export type PayLineId = 'base' | 'intact' | 'quiet' | 'fresh' | 'goal' | 'fence' | 'broken';
 
 export interface PayLine {
   id: PayLineId;
@@ -23,8 +24,8 @@ export interface Payout {
 /** Part du gain perdue quand l'objet transporté est fragile. */
 export const fragileLoss = (shocks: number): number => clamp(shocks * FRAGILE.loss, 0, FRAGILE.most);
 
-/** Gain d'un contrat réussi, ligne par ligne. Un échec ne rapporte rien. */
-export function payout(c: Contract, r: RunResult): Payout {
+/** Gain d'un contrat réussi, ligne par ligne. Un échec ne rapporte rien. `fence` : le joueur a un meilleur receleur. */
+export function payout(c: Contract, r: RunResult, fence = false): Payout {
   if (!r.won) return { lines: [], total: 0 };
   const B = ECONOMY.bonus;
   const lines: PayLine[] = [{ id: 'base', amount: c.pay }];
@@ -35,6 +36,7 @@ export function payout(c: Contract, r: RunResult): Payout {
   if (r.maxLevel < 3) add('quiet', B.quiet);
   if (r.familiarity < MEMORY.freshBelow) add('fresh', B.fresh);
   if (c.goal && aimReached(c.goal, r)) add('goal', c.goal.bonus);
+  if (fence) add('fence', PERKS.fence);
   if (c.rule === 'fragile' && r.shocks > 0) {
     const loss = fragileLoss(r.shocks);
     if (loss > 0.005) add('broken', -loss);

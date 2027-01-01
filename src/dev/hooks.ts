@@ -1,7 +1,7 @@
 import type { Game } from '../app/game';
 import { LOOP } from '../config/loop';
 import { Rng } from '../core/rng';
-import type { Progress } from '../gameplay/progress';
+import { repair, type Progress } from '../gameplay/progress';
 import { driverIntent } from '../input/intent';
 import { Bot } from './bot';
 
@@ -55,11 +55,13 @@ export function installHooks(game: Game): void {
           return bot.intent;
         });
       },
-      /** Rejoue la fuite au pilote automatique jusqu'à une réussite. */
+      /** Rejoue la fuite au pilote automatique jusqu'à une réussite, en réparant la voiture et contre la police la plus calme. */
       win(attempts = 10, skill = 0.97) {
         for (let k = 0; k < attempts; k++) {
           if (engine.run?.ended) {
             game.conclude();
+            repair(game.progress, true);
+            game.progress.pressure = 0;
             game.drive();
           }
           const r = this.autopilot(300, skill) as { phase: string };

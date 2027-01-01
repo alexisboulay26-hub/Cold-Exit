@@ -1,5 +1,5 @@
 import type { Remembered } from '../../ai/memory';
-import { ASSETS, type AssetId } from '../../config/assets';
+import { ASSET_IDS, type AssetId, type Jokers } from '../../config/assets';
 import { ZONE_TAGS, ZONE_IDS } from '../../config/outskirts';
 import { PATROL } from '../../config/patrol';
 import { zoneLevel } from '../../gameplay/experience';
@@ -8,7 +8,7 @@ import type { CityMap } from '../cityMap';
 import { contractName, goalText, hideoutName, SKY_ICON } from '../describe';
 import { el, icon } from '../dom';
 import { t, type TextKey } from '../i18n';
-import { button, empty, live, pick, Screen, tr } from '../kit';
+import { badge, button, empty, live, pick, Screen, tr } from '../kit';
 import { frameOf, MapBoard } from '../mapBoard';
 import { layers, paintLine, paintMemory, routeLine } from '../routePainter';
 import { distanceText, speedText } from '../units';
@@ -18,10 +18,11 @@ export interface PrepareView {
   choice: Choice;
   /** Toutes les rues que la police connaît. */
   memory: Remembered[];
-  unlocked: readonly AssetId[];
-  /** Nombre d'atouts que le joueur peut prendre. */
+  /** Jokers en réserve. */
+  jokers: Readonly<Jokers>;
+  /** Nombre de jokers que le joueur peut prendre. */
   slots: number;
-  /** Niveaux dont la récompense attend encore d'être récupérée. */
+  /** Paliers dont la récompense attend encore d'être récupérée. */
   pending: readonly number[];
   /** Explication à donner une seule fois. */
   lesson: TextKey | null;
@@ -131,11 +132,10 @@ export class PrepareScreen extends Screen {
   private toggle(id: AssetId): void {
     const { view } = this;
     if (!view) return;
-    const { choice, briefing, unlocked, slots } = view;
+    const { choice, briefing, jokers, slots } = view;
     const name = t(`asset.${id}`);
-    if (!unlocked.includes(id)) {
-      const { after } = ASSETS.find((a) => a.id === id) ?? { after: 0 };
-      this.say(() => (after === 1 ? t('asset.locked1', { name }) : t('asset.locked', { name, n: after })));
+    if (!jokers[id]) {
+      this.say(() => t('joker.none', { name }));
       return;
     }
     if (id === 'gate' && !gateServes(chosenHideout(briefing, choice))) {
@@ -145,7 +145,7 @@ export class PrepareScreen extends Screen {
     const limit = assetLimit(briefing.contract, slots);
     if (choice.assets.includes(id)) this.change((c) => (c.assets = c.assets.filter((a) => a !== id)), () => t(`asset.${id}.note`));
     else if (choice.assets.length >= limit) this.say(() => (limit > 1 ? t('asset.full', { n: limit }) : t('asset.fullOne')));
-    else this.change((c) => c.assets.push(id), () => t(`asset.${id}.note`));
+    else this.change((c) => c.assets.push(id), () => `${t(`asset.${id}.note`)} ${t('joker.spent')}`);
   }
 
   /** Appui sur le plan : le repère le plus proche l'emporte. */
@@ -179,7 +179,7 @@ export class PrepareScreen extends Screen {
 
   private drawSide(view: PrepareView): void {
     const { side } = this;
-    const { briefing: b, choice, unlocked, slots } = view;
+    const { briefing: b, choice, jokers, slots } = view;
     const { contract } = b;
     empty(side);
     const head = el('header', 'headline', side);
@@ -207,13 +207,15 @@ export class PrepareScreen extends Screen {
     const limit = assetLimit(contract, slots);
     const assets = this.group('prep.assets', side, () => ({ n: choice.assets.length, max: limit }));
     assets.classList.add('assets');
-    for (const { id } of ASSETS) {
-      const locked = !unlocked.includes(id);
-      const off = locked || (id === 'gate' && !gateServes(chosenHideout(b, choice)));
+    for (const id of ASSET_IDS) {
+      const left = jokers[id];
+      const off = !left || (id === 'gate' && !gateServes(chosenHideout(b, choice)));
       const e = pick(assets, `asset-${id}`, off ? 'locked' : '', choice.assets.includes(id), () => this.toggle(id));
       if (off) e.setAttribute('aria-disabled', 'true');
-      icon(locked ? 'lock' : id, e);
+      icon(id, e);
       tr(el('b', '', e), `asset.${id}`);
+      e.dataset.left = String(left);
+      badge(e, left, () => t('joker.left', { name: t(`asset.${id}`), n: left }));
     }
 
     const said = this.info;

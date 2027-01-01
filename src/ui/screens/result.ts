@@ -1,4 +1,5 @@
 import type { Remembered } from '../../ai/memory';
+import type { AssetId } from '../../config/assets';
 import type { Contract } from '../../config/contracts';
 import { rewardsAt } from '../../gameplay/experience';
 import { aimReached } from '../../gameplay/objectives';
@@ -32,9 +33,11 @@ export interface Outcome {
   /** Récompense proposée contre une vidéo, puis ce qu'elle a donné : `none` si elle n'est pas allée au bout. */
   offer: Offer | null;
   reward: Offer | 'none' | null;
-  /** Niveaux dont la récompense attend le joueur, et ceux qu'il vient de récupérer ici. */
+  /** Paliers dont la récompense attend le joueur, et ceux qu'il vient de récupérer ici. */
   pending: number[];
   taken: number[];
+  /** Jokers dépensés au départ de cette fuite. */
+  spent: readonly AssetId[];
 }
 
 export interface ResultActions {
@@ -42,7 +45,7 @@ export interface ResultActions {
   replan(): void;
   next(): void;
   reward(): void;
-  /** Récupère la récompense d'un niveau. */
+  /** Récupère la récompense d'un palier. */
   claim(level: number): void;
 }
 
@@ -124,7 +127,10 @@ export class ResultScreen extends Screen {
     else if (o.reward === 'none') note('cross', 'dim', () => t('result.noReward'));
     const { goal } = contract;
     if (r.won && goal && !aimReached(goal, r)) note('cross', 'dim', () => t('result.goalMissed', { goal: goalText(goal) }));
-    for (const id of s.unlocked) note(id, 'good', () => t('result.unlocked', { name: t(`asset.${id}`) }));
+    const names = (ids: readonly AssetId[]): string => ids.map((id) => t(`asset.${id}`)).join(', ');
+    if (o.spent.length > s.returned.length) note('joker', 'dim', () => t('result.jokerSpent', { names: names(o.spent.filter((id) => !s.returned.includes(id))) }));
+    if (s.returned.length) note('joker', 'good', () => t('result.jokerBack', { names: names(s.returned) }));
+    if (o.spent.length && !r.won) note('joker', 'dim', () => t('result.jokerNone'));
     const { watched } = s;
     if (watched) note('alert', 'bad', () => t('result.watched', { name: hideoutName(watched) }));
     if (s.finale) note('star', 'good', () => t('result.finale'));
@@ -154,7 +160,7 @@ export class ResultScreen extends Screen {
     }
   }
 
-  /** Récompenses de la route : une ligne par niveau, avec son bouton. */
+  /** Récompenses de la route : une ligne par palier, avec son bouton. */
   private drawRewards(body: HTMLElement, o: Outcome): void {
     const levels = [...o.taken, ...o.pending].sort((a, b) => a - b);
     if (!levels.length) return;
@@ -175,7 +181,7 @@ export class ResultScreen extends Screen {
     }
   }
 
-  /** XP gagnée : niveau, taux de réussite, objectifs, missions du jour et succès. */
+  /** XP gagnée : palier, taux de réussite, objectifs, missions du jour et succès. */
   private drawXp(body: HTMLElement, o: Outcome): void {
     const { xp } = o.settlement;
     if (!xp.total && !o.result.won) return;

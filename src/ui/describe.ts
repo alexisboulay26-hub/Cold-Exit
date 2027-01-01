@@ -1,9 +1,11 @@
+import { ASSET_IDS } from '../config/assets';
 import type { TimeOfDay } from '../config/atmosphere';
 import type { Aim, Contract } from '../config/contracts';
 import type { LookId } from '../config/looks';
 import type { HideoutId } from '../config/places';
-import type { AchievementDef, AchievementStat, Reward } from '../config/progression';
+import type { AchievementDef, AchievementStat, JokerGift, Reward } from '../config/progression';
 import { TARGETS } from '../config/targets';
+import { CAR_NAMES } from '../config/vehicles';
 import { rewardsAt, type XpLine } from '../gameplay/experience';
 import type { IconName } from './dom';
 import { formatMoney, formatNumber, formatTime, t } from './i18n';
@@ -42,6 +44,7 @@ export function countText(id: AchievementStat, value: number): string {
     case 'launch':
     case 'clean':
     case 'quiet':
+    case 'maxed':
       return value === 1 ? t(`count.${id}1`) : t(`count.${id}`, { v: value });
     case 'earned':
       return t('count.earned', { v: formatMoney(value) });
@@ -51,8 +54,6 @@ export function countText(id: AchievementStat, value: number): string {
       return t('count.drift', { v: distanceText(value) });
     case 'speed':
       return t('count.speed', { v: speedText(value / 3.6) });
-    case 'maxed':
-      return t('count.maxed');
     default:
       return t(`count.${id}`, { v: formatNumber(value) });
   }
@@ -68,9 +69,16 @@ export function countProgress(id: AchievementStat, done: number, value: number):
 export const achievementName = (a: Pick<AchievementDef, 'id'>): string => t(`win.${a.id}`);
 export const lookName = (id: LookId): string => t(`look.${id}`);
 
-export const REWARD_ICON: Record<Reward['kind'], IconName> = { zone: 'gate', money: 'coins', look: 'brush', voucher: 'wrench', perk: 'gem' };
+export const REWARD_ICON: Record<Reward['kind'], IconName> = { zone: 'gate', money: 'coins', look: 'brush', joker: 'joker', car: 'car', voucher: 'wrench', perk: 'gem' };
 
-/** Récompense, en une phrase courte. `long` : ce que le quartier apporte. */
+/** Un joker de chaque sorte, ni plus ni moins. */
+const oneOfEach = (gifts: readonly JokerGift[]): boolean => gifts.length === ASSET_IDS.length && gifts.every(([, n]) => n === 1);
+
+/** « Scanner, Fausses plaques ×2 », ou « Un joker de chaque ». */
+export const jokerText = (gifts: readonly JokerGift[]): string =>
+  oneOfEach(gifts) ? t('joker.each') : gifts.map(([id, n]) => (n === 1 ? t(`asset.${id}`) : t('joker.many', { name: t(`asset.${id}`), n }))).join(', ');
+
+/** Récompense, en une phrase courte. `long` : ce qu'elle apporte. */
 export function rewardText(r: Reward, long = false): string {
   switch (r.kind) {
     case 'zone': {
@@ -81,6 +89,10 @@ export function rewardText(r: Reward, long = false): string {
       return formatMoney(r.amount);
     case 'look':
       return r.ids.map(lookName).join(', ');
+    case 'joker':
+      return long && !oneOfEach(r.gifts) ? t('reward.joker', { names: jokerText(r.gifts) }) : jokerText(r.gifts);
+    case 'car':
+      return long ? t('reward.car', { name: CAR_NAMES[r.car] }) : CAR_NAMES[r.car];
     case 'voucher':
       return r.count === 1 ? t('reward.voucher1') : t('reward.voucher', { n: r.count });
     case 'perk':
@@ -88,7 +100,7 @@ export function rewardText(r: Reward, long = false): string {
   }
 }
 
-/** Tout ce que rapporte un niveau. */
+/** Tout ce que rapporte un palier. */
 export const levelRewards = (level: number, long = false): string => rewardsAt(level).map((r) => rewardText(r, long)).join(long ? '. ' : ', ');
 
 /** « 2 récompenses à récupérer », en titre ou en phrase. */
@@ -107,7 +119,7 @@ export function xpLineText(l: XpLine, rate: number): string {
     case 'daily':
       return countText(l.mission.count, l.mission.value);
     case 'achievement':
-      return t('xp.achievement', { name: achievementName(l) });
+      return t('xp.achievement', { name: achievementName(l), joker: jokerText([l.joker]) });
     default:
       return t(`xp.${l.kind}`);
   }

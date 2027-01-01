@@ -37,17 +37,20 @@ describe('pression de la police', () => {
     expect(high.growth).toBeGreaterThan(low.growth);
     expect(high.arrest).toBeLessThan(low.arrest);
     expect(high.blocks).toBeLessThan(low.blocks);
-    for (const id of ['ramp', 'skill', 'patrols'] as const) expect(effect(id, 1)).toBeGreaterThan(effect(id, 0));
-    // Un joueur en difficulté garde un premier contrat facile, et jamais d'adresse au-delà de 1.
+    expect(high.chasers).toBeGreaterThan(low.chasers);
+    expect(high.toughFrom).toBeLessThan(low.toughFrom);
+    expect(high.rams).toBeLessThan(low.rams);
+    for (const id of ['ramp', 'skill', 'patrols', 'power', 'grip', 'sight'] as const) expect(effect(id, 1)).toBeGreaterThan(effect(id, 0));
+    // Un joueur en difficulté garde un premier contrat facile, et jamais d'adresse au-delà des limites des pneus.
     expect(STORY[0].skill + effect('skill', 0)).toBeLessThan(0.71);
     expect(TACTICS.skill.every((s) => s * PRESSURE.skillMax <= 1.05)).toBe(true);
     expect(ALERT.units[0] + low.units).toBe(ALERT.units[0]);
     expect([0, 0.3, 0.6, 1].map(pressureWord)).toEqual([0, 1, 2, 3]);
   });
 
-  it('ramène des joueurs de niveaux différents vers neuf ou dix réussites sur douze', () => {
+  it('ramène des joueurs de niveaux différents vers neuf réussites sur douze', () => {
     // Chances de réussite à pression nulle, 0,4, 0,75 puis 1, pour un joueur moyen, bon et très bon.
-    const players = [[0.95, 0.8, 0.6, 0.35], [0.99, 0.93, 0.8, 0.55], [1, 0.98, 0.92, 0.78]];
+    const players = [[0.93, 0.72, 0.45, 0.2], [0.98, 0.9, 0.7, 0.4], [1, 0.97, 0.88, 0.65]];
     const at = [0, 0.4, 0.75, 1];
     const chance = (c: number[], p: number): number => {
       const i = p <= at[1] ? 0 : p <= at[2] ? 1 : 2;
@@ -66,8 +69,8 @@ describe('pression de la police', () => {
             p = nextPressure(p, won, before + i);
           }
         }
-        expect(wins / series).toBeGreaterThan(8);
-        expect(wins / series).toBeLessThan(10.7);
+        expect(wins / series).toBeGreaterThan(7.5);
+        expect(wins / series).toBeLessThan(10);
       }
     }
   });

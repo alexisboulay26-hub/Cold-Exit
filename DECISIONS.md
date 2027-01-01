@@ -326,3 +326,36 @@ la carte graphique lâche. Reproduit ici en tuant le processus graphique du navi
 - **Plus dur dès le début.** Une partie neuve commence à 0,5, et les quatre premiers contrats ont été durcis. Une partie déjà commencée reprend selon ses résultats, 0,7 au plus.
 - **Mesures**, avec le même pilote automatique : ancienne version 20 contrats réussis sur 23 ; pression nulle 19 sur 21 ; pression 0,5, 19 sur 36 ; pression 0,7, 4 sur 11 ; pression 1, 3 sur 24. Le niveau le plus bas vaut donc l'ancien jeu. Pression libre : 7, 8, 8 et 9 réussites sur 12. Ce pilote ne vaut pas un joueur humain : seules de vraies parties peuvent confirmer le 9 à 10 sur 12.
 
+## Plus dur, jokers, route de 50 paliers, dix voitures
+
+Demande du joueur : « beaucoup trop simple ». Ces choix remplacent ceux des sections précédentes quand ils se contredisent.
+
+### Difficulté
+
+- **Cause trouvée en mesurant : la police ne pouvait pas suivre une voiture rapide améliorée.** À pression maximale, un pilote automatique au volant d'une Vesper au maximum réussissait encore 8 fuites sur 10.
+- **Les voitures de police montent en puissance avec la pression.** À fond : 1,95 fois plus de couple et 20 % d'adhérence en plus, soit le 0 à 100 d'une Ravin 4 pour les intercepteurs. Une Nocturne 12 reste plus rapide qu'eux : c'est la récompense du dernier palier.
+- **Elles sont aussi plus nombreuses et plus tenaces** : jusqu'à 8 voitures au lieu de 6, trois poursuivants directs, barrages et contacts coordonnés dès l'alerte 2 à partir d'une pression de 0,6, répits plus courts, recherche plus longue et plus large, arrestation plus rapide, jusqu'à 6 patrouilles ordinaires.
+- **Ce qui ne change pas** : aucune unité n'apparaît en vue ni à moins de 120 m, et une patrouille gyrophare éteint ne réagit qu'à une infraction. À pression nulle, les moyens sont ceux d'avant : un joueur en difficulté garde une police à sa portée.
+- **La pression monte plus vite.** Départ à 0,25, +0,2 par réussite pendant les cinq premiers contrats, puis +0,1 ; un échec la baisse de 0,3. L'équilibre est à 75 % de réussite, soit 9 sur 12. L'effet d'une ancienne pression de 0,75 est atteint à 0,5 : la pression d'une ancienne partie est multipliée par 0,75, ce qui la laisse un peu au-dessus de sa difficulté passée.
+- **Mesures**, avec le pilote automatique le plus adroit et une Vesper au maximum : pression 1, 2 réussites sur 12 (8 sur 10 avant) ; pression 0,75, aucune sur 5 sans joker, 2 sur 5 avec deux jokers et la place discrète. Avec une Marlo au maximum à pression 1 : aucune sur 6 (3 sur 10 avant). Avec une Nocturne au maximum à pression 1 : 1 sur 6. Un joueur humain fait nettement mieux que ce pilote : seules de vraies parties diront si l'équilibre est bon.
+
+### Jokers
+
+- **Les cinq atouts sont devenus des jokers comptés.** Chacun a sa réserve, affichée sur l'écran de préparation. Ils se choisissent avant le départ, comme avant : deux par contrat au plus, trois avec l'avantage du palier 24, un seul quand le contrat l'impose.
+- **Un joker est dépensé quand la fuite commence**, et la partie est enregistrée aussitôt. « Recommencer » repart sans joker : rien n'est dépensé sans que le joueur l'ait choisi. Abandonner avant que l'équipe soit montée les rend.
+- **Trois jokers au départ** (Scanner, Portail ouvert, Fausses plaques), pour les découvrir. Les autres viennent de la route (11 paliers en donnent) et des 32 succès (chacun en donne au moins un). Après le palier 50, chaque palier en donne encore un : la réserve ne peut pas s'épuiser pour de bon.
+- Une ancienne partie reçoit les jokers des succès qu'elle avait déjà, et ceux des paliers déjà passés attendent sur la route.
+
+### Route de 50 paliers
+
+- **Rythme demandé** : 2 à 3 paliers par contrat au début, 1 après quatre contrats, un demi après dix. La courbe d'XP (`XP.curve`) a été ajustée sur des parties simulées : environ 355 XP par contrat, échecs compris. Il faut environ 85 contrats pour arriver au bout, contre une trentaine avant.
+- **Nouvelles récompenses** : jokers, trois voitures et la Nocturne 12, six peintures, deux jantes et une fumée de plus, deux avantages (15 % de gain en plus, un joker rendu après chaque réussite), trois succès. Les quartiers s'ouvrent aux paliers 5, 11 et 17.
+- **Une ancienne partie garde tout** : quartiers, apparences et avantages déjà obtenus sont notés à part. Son XP ne change pas, et comme chaque palier en demande moins, son palier monte. Un palier déjà passé attend de nouveau seulement s'il donne une chose que le joueur n'a pas.
+- Le mot « niveau » reste réservé à l'alerte ; la route parle de « paliers ».
+
+### Voitures
+
+- **Six nouvelles voitures, dix au total** : Moineau (fourgonnette discrète), Lumen Taxi (discrète, propulsion), Mastoc (pick-up lourd), Ravin 4 (rallye, quatre roues motrices), Tonnerre V8 (puissante, glisse beaucoup), Nocturne 12 (la plus rapide). Chacune a son châssis, sa carrosserie, son moteur et son bruit.
+- **Quatre ne se vendent pas** et se gagnent sur la route : Moineau (10), Mastoc (20), Ravin 4 (35), Nocturne 12 (50). Les autres coûtent de 12 000 € à 85 000 €.
+- La rangée des voitures du garage défile au doigt, à la molette, au clavier et à la manette.
+- **Le garage ne garde en mémoire que les trois dernières voitures regardées** (`VIEW.playerCars`) : sans cela, feuilleter les dix remplissait la mémoire d'un téléphone. Les échantillons de style, plus nombreux, défilent eux aussi sur un écran bas.

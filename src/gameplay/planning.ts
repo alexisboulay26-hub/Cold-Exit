@@ -85,7 +85,7 @@ export interface HideoutOption {
   /** Trajet le plus court depuis la cible (m). */
   distance: number;
   watched: boolean;
-  /** Passage privé le plus utile vers cette planque, pour l'atout « Portail ouvert ». */
+  /** Passage privé le plus utile vers cette planque, pour le joker « Portail ouvert ». */
   gate: GateSpot;
 }
 
@@ -237,7 +237,7 @@ export const chosenHideout = (b: Briefing, choice: Choice): HideoutOption => b.h
 /** Un passage privé mène-t-il à cette planque sans trop allonger le trajet ? */
 export const gateServes = (h: HideoutOption): boolean => h.gate.distance <= h.distance * POSTS.gateDetour;
 
-/** Nombre d'atouts permis pour ce contrat. */
+/** Nombre de jokers permis pour ce contrat. */
 export const assetLimit = (c: Contract, slots: number = MAX_ASSETS): number => (c.rule === 'lone' ? 1 : slots);
 
 /** Assemble la fuite à partir des choix du joueur. */

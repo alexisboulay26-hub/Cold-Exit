@@ -82,7 +82,7 @@ export function escapeSetup(world: CityWorld, memory: StreetMemory, seed: number
     ramp: 1,
     loot: 40,
     skill: 1,
-    force: { units: 0, hidden: 1, growth: 1, arrest: 1, blocks: 1 },
+    force: { units: 0, chasers: 0, toughFrom: 3, power: 1, grip: 1, sight: 1, hidden: 1, growth: 1, arrest: 1, blocks: 1, rams: 1 },
     night,
     lights: night || rain,
     rain,

@@ -52,7 +52,7 @@ export const dimsOf = (id: VehicleId): CarDims => {
 };
 
 const PLATES: Partial<Record<VehicleId, string>> = {
-  marlo: 'M-90 SEL', pico: 'RS 212', bastion: 'BST 41', vesper: 'V-GT 07', patrol: '27', interceptor: '08', taxi: 'T 118', van: 'LV 530',
+  marlo: 'M-90 SEL', moineau: 'MO 618', pico: 'RS 212', lumen: 'T 404', bastion: 'BST 41', mastoc: 'MST 88', vesper: 'V-GT 07', ravin: 'R4 WD', tonnerre: 'V8 1969', nocturne: 'N-12', patrol: '27', interceptor: '08', taxi: 'T 118', van: 'LV 530',
 };
 
 const m4 = new Matrix4();
@@ -183,7 +183,8 @@ export class Fleet {
     const m = this.model(id);
     let b = m.bodies.get(detail);
     if (!b) {
-      b = buildCarBody(m.dims, m.design, detail, detail === 2 ? undefined : this.body(id, 2));
+      // La forme vient toujours du modèle : une peinture choisie par le joueur n'enlève pas l'enseigne d'un taxi.
+      b = buildCarBody(m.dims, CAR_DESIGNS[id], detail, detail === 2 ? undefined : this.body(id, 2));
       m.bodies.set(detail, b);
     }
     return b;
@@ -321,16 +322,29 @@ export class Fleet {
     this.contact.end();
   }
 
-  dispose(): void {
-    for (const m of this.models.values()) {
-      for (const b of m.batches.values()) b.dispose();
-      m.shadow?.dispose();
-      if (m.material) {
-        m.material.map?.dispose();
-        m.material.roughnessMap?.dispose();
-        m.material.dispose();
-      }
+  /** Rend la mémoire d'un modèle : il sera reconstruit s'il sert à nouveau. */
+  release(id: VehicleId): void {
+    const m = this.models.get(id);
+    if (!m) return;
+    this.models.delete(id);
+    for (const b of [...m.batches.values(), m.shadow]) {
+      if (!b) continue;
+      this.group.remove(b.mesh);
+      b.dispose();
     }
+    if (!m.material) return;
+    m.material.map?.dispose();
+    m.material.roughnessMap?.dispose();
+    m.material.dispose();
+  }
+
+  /** Modèles gardés en mémoire. */
+  get loaded(): VehicleId[] {
+    return [...this.models.keys()];
+  }
+
+  dispose(): void {
+    for (const id of this.loaded) this.release(id);
     for (const b of this.wheels.values()) b.dispose();
     this.contact.dispose();
     this.dents.dispose();

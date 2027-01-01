@@ -10,10 +10,16 @@ export const effect = (id: Effect, pressure: number): number => lerp(PRESSURE.ef
 /** Moyens de la police pour une pression donnée. */
 export const forceOf = (pressure: number): Force => ({
   units: Math.round(effect('units', pressure)),
+  chasers: Math.round(effect('chasers', pressure)),
+  toughFrom: pressure >= PRESSURE.toughAt ? 2 : 3,
+  power: effect('power', pressure),
+  grip: effect('grip', pressure),
+  sight: effect('sight', pressure),
   hidden: effect('hidden', pressure),
   growth: effect('growth', pressure),
   arrest: effect('arrest', pressure),
   blocks: effect('blocks', pressure),
+  rams: effect('rams', pressure),
 });
 
 /** Pression après un contrat. `played` : contrats déjà joués avant celui-ci. */

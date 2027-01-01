@@ -1,15 +1,19 @@
+import { ASSET_IDS, FIRST_JOKERS, MAX_STOCK } from '../config/assets';
 import { GENERATOR, STORY } from '../config/contracts';
 import { CAR_IDS, ECONOMY, UPGRADE_IDS, UPGRADES } from '../config/economy';
 import { DAMAGE } from '../config/damage';
 import { DEFAULT_OPTIONS, SENSITIVITY, type Options } from '../config/options';
-import { DECALS, LOOK_SLOTS, PAINTS, RIMS, SMOKES, stockLook, type CarLook, type LookSlot } from '../config/looks';
+import { DECALS, LOOK_SLOTS, LOOKS, PAINTS, RIMS, SMOKES, stockLook, type CarLook, type LookId, type LookSlot } from '../config/looks';
+import { ZONE_IDS, type ZoneId } from '../config/outskirts';
 import { HIDEOUTS } from '../config/places';
-import { ACHIEVEMENTS, COUNT_IDS, DAILY, XP } from '../config/progression';
+import { PRESSURE } from '../config/pressure';
+import { ACHIEVEMENTS, COUNT_IDS, DAILY, ROUTE, XP, type PerkId } from '../config/progression';
 import { TARGET_IDS } from '../config/targets';
 import { freshCondition, type CarCondition } from '../gameplay/damage';
 import { levelOf, looksOf } from '../gameplay/experience';
+import type { OwnedCar } from '../gameplay/ownedCar';
 import { pastPressure } from '../gameplay/pressure';
-import { newProgress, type Lesson, type OwnedCar, type Progress } from '../gameplay/progress';
+import { newProgress, type Lesson, type Progress } from '../gameplay/progress';
 import { noUpgrades } from '../gameplay/tuning';
 import { readKeys } from '../input/bindings';
 import { asArray, asBoolean, asInteger, asList, asNumber, asObject, asOneOf, isObject, type Raw } from './read';
@@ -24,16 +28,64 @@ export const SAVE = {
   key: 'cold-exit.save',
   /** Copie d'une sauvegarde illisible, gardée à part. */
   broken: 'cold-exit.broken',
-  version: 3,
+  version: 4,
   maxMoney: 99_999_999,
 } as const;
 
 export const newSave = (): SaveData => ({ progress: newProgress(), options: { ...DEFAULT_OPTIONS } });
 
+/** Ce que donnait pour de bon la route de 25 niveaux de la version 3. */
+const OLD_ROUTE: Readonly<Record<number, { zone?: ZoneId; perk?: PerkId; looks?: readonly LookId[] }>> = {
+  2: { looks: ['azur', 'ivoire', 'sapin'] },
+  3: { zone: 'faubourg' },
+  6: { zone: 'val' },
+  7: { looks: ['bandes', 'etoile'] },
+  9: { looks: ['corail', 'ardoise', 'lagon'] },
+  10: { zone: 'hauts' },
+  11: { looks: ['minuit', 'rayons'] },
+  12: { perk: 'repair' },
+  13: { looks: ['bleue', 'verte'] },
+  15: { perk: 'slot' },
+  16: { looks: ['duo', 'damier'] },
+  17: { looks: ['cuivre', 'nuit', 'mercure'] },
+  19: { looks: ['blanches', 'massives'] },
+  21: { looks: ['charbon', 'sable', 'olive'] },
+  22: { looks: ['eclair', 'numero'] },
+  23: { looks: ['rose', 'violette'] },
+  24: { looks: ['bronze'] },
+  25: { looks: ['aurore', 'or'] },
+};
+
+/**
+ * Nouvelle route de 50 paliers : tout ce que le joueur avait lui reste. Les paliers déjà passés s'ouvrent à nouveau s'ils
+ * donnent maintenant quelque chose qu'il n'a pas ; leur argent et leurs bons, déjà touchés, ne sont pas versés deux fois.
+ * La police de la version 4 est bien plus forte : la pression enregistrée est ramenée à la même difficulté, un peu au-dessus.
+ */
+function toLongRoute(p: Raw): Raw {
+  const paid = asInteger(p.paidLevel, 1, 1e6, 1);
+  const waiting = asArray(p.pending);
+  const kept: { zones: string[]; looks: string[]; perks: string[] } = { zones: [], looks: [], perks: [] };
+  for (const [level, { zone, perk, looks }] of Object.entries(OLD_ROUTE)) {
+    if (Number(level) > paid || waiting.includes(Number(level))) continue;
+    if (zone) kept.zones.push(zone);
+    if (perk) kept.perks.push(perk);
+    kept.looks.push(...(looks ?? []));
+  }
+  const pending = Object.entries(ROUTE).filter(([level, rewards]) => Number(level) <= paid && (waiting.includes(Number(level)) || rewards.some((r) =>
+    r.kind === 'joker' || r.kind === 'car' || (r.kind === 'zone' && !kept.zones.includes(r.zone)) || (r.kind === 'perk' && !kept.perks.includes(r.perk)) || (r.kind === 'look' && r.ids.some((id) => !kept.looks.includes(id))))));
+  // Les succès déjà réussis donnent eux aussi leurs jokers.
+  const jokers = { ...FIRST_JOKERS };
+  const wins = asArray(p.achievements);
+  for (const a of ACHIEVEMENTS) if (wins.includes(a.id)) jokers[a.joker[0]] += a.joker[1];
+  const pressure = asNumber(p.pressure, 0, 1, NaN) * PRESSURE.older;
+  return { ...p, kept, jokers, ...(Number.isFinite(pressure) ? { pressure } : {}), pending: pending.map(([level]) => Number(level)) };
+}
+
 /**
  * Passage d'une version à la suivante : `MIGRATIONS[1]` transforme la version 1 en version 2.
  * La version 1 (essais de la phase 2) ne gardait que l'argent, le nombre de contrats et la mémoire, à plat.
  * La version 2 n'avait ni XP, ni succès, ni apparence des voitures.
+ * La version 3 avait une route de 25 niveaux, et des atouts sans limite.
  */
 export const MIGRATIONS: Readonly<Record<number, (old: Raw) => Raw>> = {
   1: (old) => ({ progress: { money: old.money, story: old.story, played: old.story, won: old.story, memory: old.memory }, options: old.options }),
@@ -43,6 +95,7 @@ export const MIGRATIONS: Readonly<Record<number, (old: Raw) => Raw>> = {
     // Les contrats déjà réussis comptent ; l'argent des niveaux ainsi atteints est versé à l'ouverture.
     return { ...old, progress: { ...p, xp: won * XP.perOldWin, counts: { wins: won } } };
   },
+  3: (old) => (isObject(old.progress) ? { ...old, progress: toLongRoute(old.progress) } : old),
 };
 
 export type LoadStatus = 'new' | 'loaded' | 'broken' | 'unavailable';
@@ -94,6 +147,8 @@ function readLook(v: unknown): CarLook {
 const LESSONS: readonly Lesson[] = ['drive', 'prepare', 'memory', 'garage', 'watched', 'patrols'];
 const HIDEOUT_IDS = HIDEOUTS.map((h) => h.id);
 
+const LOOK_IDS: readonly LookId[] = LOOK_SLOTS.flatMap((slot) => [...LOOKS[slot]] as LookId[]);
+const PERK_IDS: readonly PerkId[] = ['repair', 'slot', 'fence', 'recover'];
 const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -104,6 +159,10 @@ function readExperience(o: Raw, p: Progress): void {
   // Une partie enregistrée quand tout se récupérait tout seul n'a rien en attente.
   p.pending = [...new Set(asArray(o.pending))].filter((n): n is number => Number.isInteger(n) && (n as number) > 1 && (n as number) <= p.paidLevel).sort((a, b) => a - b);
   p.vouchers = asInteger(o.vouchers, 0, 99, 0);
+  const kept = asObject(o.kept);
+  p.kept = { zones: asList(kept.zones, ZONE_IDS, ZONE_IDS.length), looks: asList(kept.looks, LOOK_IDS, LOOK_IDS.length), perks: asList(kept.perks, PERK_IDS, PERK_IDS.length) };
+  const jokers = asObject(o.jokers);
+  for (const id of ASSET_IDS) p.jokers[id] = asInteger(jokers[id], 0, MAX_STOCK, FIRST_JOKERS[id]);
   const counts = asObject(o.counts);
   for (const id of COUNT_IDS) p.counts[id] = asNumber(counts[id], 0, 1e12, 0);
   p.counts.wins = Math.max(p.counts.wins, p.won);

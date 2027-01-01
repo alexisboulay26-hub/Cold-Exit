@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { STORY } from '../../src/config/contracts';
-import { UPGRADE_IDS } from '../../src/config/economy';
+import { CAR_IDS, ECONOMY, UPGRADE_IDS } from '../../src/config/economy';
 import { LOOK_SLOTS, LOOKS } from '../../src/config/looks';
 import { ACHIEVEMENTS, COUNT_IDS, DAILY, LEVELS, ROUTE, XP } from '../../src/config/progression';
 import { ZONE_IDS } from '../../src/config/outskirts';
+import { FIRST_JOKERS } from '../../src/config/assets';
 import { TARGETS, type TargetId } from '../../src/config/targets';
 import { generateContract, storyContract } from '../../src/gameplay/contracts';
 import { freshCondition } from '../../src/gameplay/damage';
 import {
-  assetSlots, claimLevel, dailyMissions, dayOf, hasPerk, levelOf, looksOf, lookLevel, rewardsAt, settleExperience, shelveLevels, standing, stepOf, successRate, zoneLevel, zonesOf,
+  assetSlots, carLevel, claimLevel, dailyMissions, dayOf, hasPerk, levelOf, looksOf, lookLevel, rewardsAt, settleExperience, shelveLevels, standing, stepOf, successRate, zoneLevel, zonesOf,
 } from '../../src/gameplay/experience';
 import { aimEarned, aimReached, objectivesOf } from '../../src/gameplay/objectives';
-import { buyCar, buyUpgrade, claimAtGarage, currentCar, newProgress, repairCost, setLook, settleContract } from '../../src/gameplay/progress';
+import { newCar } from '../../src/gameplay/ownedCar';
+import { buyCar, buyUpgrade, chooseCar, claimAtGarage, currentCar, newProgress, repairCost, setLook, settleContract } from '../../src/gameplay/progress';
 import { achievementName, countText, goalText, lookName, rewardText } from '../../src/ui/describe';
 import { result } from '../helpers/results';
 
@@ -22,31 +24,59 @@ const xpFor = (level: number): number => Array.from({ length: level - 1 }, (_, i
 const atLevel = (level: number, pending: number[] = []) => ({ ...newProgress(), xp: xpFor(level), paidLevel: level, pending });
 
 describe('route de récompenses', () => {
-  it('donne quelque chose à chaque niveau, et chaque élément une seule fois', () => {
+  it('donne quelque chose à chaque palier, et chaque élément une seule fois', () => {
     const looks: string[] = [];
     const zones: string[] = [];
+    const cars: string[] = [];
+    const perks: string[] = [];
     for (let n = 2; n <= LEVELS.last; n++) {
       expect(rewardsAt(n).length, `niveau ${n}`).toBeGreaterThan(0);
       for (const r of rewardsAt(n)) {
         if (r.kind === 'look') looks.push(...r.ids);
         if (r.kind === 'zone') zones.push(r.zone);
+        if (r.kind === 'car') cars.push(r.car);
+        if (r.kind === 'perk') perks.push(r.perk);
       }
     }
     expect(looks.sort()).toEqual(LOOK_SLOTS.flatMap((s) => [...LOOKS[s]] as string[]).sort());
     expect(zones.sort()).toEqual([...ZONE_IDS].sort());
     expect(Object.keys(ROUTE).length).toBe(LEVELS.last - 1);
-    expect(rewardsAt(LEVELS.last + 4)).toEqual([{ kind: 'money', amount: LEVELS.beyondPay }]);
+    expect(LEVELS.last).toBe(50);
+    // Une voiture sans prix se gagne sur la route, et seulement elle.
+    expect(cars.sort()).toEqual(CAR_IDS.filter((id) => ECONOMY.prices[id] === null).sort());
+    for (const id of cars) expect(carLevel(id as (typeof CAR_IDS)[number])).toBeGreaterThan(1);
+    expect(new Set(perks).size).toBe(perks.length);
+    // Après la route, chaque palier donne de l'argent et un joker, de chaque sorte à tour de rôle.
+    const after = [1, 2, 3, 4, 5].map((n) => rewardsAt(LEVELS.last + n));
+    for (const r of after) expect(r[0]).toEqual({ kind: 'money', amount: LEVELS.beyondPay });
+    expect(new Set(after.map((r) => JSON.stringify(r[1]))).size).toBe(5);
   });
 
-  it('compte les niveaux sans trou, et demande un peu plus à chaque fois', () => {
-    expect(standing(0)).toEqual({ level: 1, into: 0, step: XP.first });
-    expect(standing(XP.first)).toEqual({ level: 2, into: 0, step: stepOf(2) });
-    for (let n = 1; n < LEVELS.last - 1; n++) expect(stepOf(n + 1)).toBeGreaterThan(stepOf(n));
+  it('compte les paliers sans trou, et n’en demande jamais moins qu’avant', () => {
+    expect(standing(0)).toEqual({ level: 1, into: 0, step: stepOf(1) });
+    expect(standing(stepOf(1))).toEqual({ level: 2, into: 0, step: stepOf(2) });
+    for (const [n, xp] of XP.curve) expect(stepOf(n)).toBe(xp);
+    for (let n = 1; n < LEVELS.last + 5; n++) expect(stepOf(n + 1)).toBeGreaterThanOrEqual(stepOf(n));
     expect(levelOf(atLevel(12))).toBe(12);
-    expect(standing(xpFor(LEVELS.last) + LEVELS.beyond * 3 + 5).level).toBe(LEVELS.last + 3);
+    expect(standing(xpFor(LEVELS.last) + stepOf(LEVELS.last) * 3 + 5).level).toBe(LEVELS.last + 3);
   });
 
-  it('ouvre les quartiers, l’apparence et les avantages au bon niveau', () => {
+  it('avance de deux à trois paliers par contrat au début, d’un après quatre contrats, d’un demi après dix', () => {
+    // XP moyenne par contrat, échecs compris, mesurée au pilote automatique (`tools/career.mts`).
+    const xp = (k: number): number => (k < 10 ? 320 : 370);
+    const levels = [1];
+    for (let k = 0, sum = 0; k < 90; k++) levels.push(standing((sum += xp(k))).level);
+    const pace = (from: number, to: number): number => (levels[to] - levels[from]) / (to - from);
+    expect(pace(0, 4)).toBeGreaterThanOrEqual(2);
+    expect(pace(0, 4)).toBeLessThanOrEqual(3);
+    expect(pace(4, 10)).toBeGreaterThanOrEqual(0.8);
+    expect(pace(4, 10)).toBeLessThanOrEqual(1.25);
+    expect(pace(10, 60)).toBeGreaterThanOrEqual(0.42);
+    expect(pace(10, 60)).toBeLessThanOrEqual(0.6);
+    expect(levels.findIndex((n) => n >= LEVELS.last)).toBeGreaterThan(60);
+  });
+
+  it('ouvre les quartiers, l’apparence et les avantages au bon palier', () => {
     const faubourg = zoneLevel('faubourg');
     expect(zonesOf(atLevel(faubourg - 1))).not.toContain('faubourg');
     expect(zonesOf(atLevel(faubourg))).toContain('faubourg');
@@ -77,12 +107,39 @@ describe('route de récompenses', () => {
     expect(shelveLevels(p)).toEqual([]);
     const money = levels.flatMap(rewardsAt).reduce((sum, r) => sum + (r.kind === 'money' ? r.amount : 0), 0);
     for (const n of levels) expect(claimLevel(p, n), `niveau ${n}`).toBe(true);
-    expect([p.money, p.vouchers, p.pending]).toEqual([money, 3, []]);
+    const vouchers = levels.flatMap(rewardsAt).reduce((sum, r) => sum + (r.kind === 'voucher' ? r.count : 0), 0);
+    expect([p.money, p.vouchers, p.pending]).toEqual([money, vouchers, []]);
+    // Jokers ajoutés à la réserve, voitures au garage, prêtes à rouler.
+    const jokers = { ...FIRST_JOKERS };
+    for (const r of levels.flatMap(rewardsAt)) if (r.kind === 'joker') for (const [id, n] of r.gifts) jokers[id] += n;
+    expect(p.jokers).toEqual(jokers);
+    for (const id of CAR_IDS) expect(!!p.cars[id], id).toBe(id === 'marlo' || ECONOMY.prices[id] === null);
+    expect(chooseCar(p, 'nocturne')).toBe(true);
+    expect(chooseCar(p, 'marlo')).toBe(true);
     for (const n of [1, 2, LEVELS.last, LEVELS.last + 1]) expect(claimLevel(p, n), `niveau ${n} une deuxième fois`).toBe(false);
     expect(p.money).toBe(money);
     p.money = 0;
     expect(buyUpgrade(p, 'tires')).toBe(true);
-    expect([p.money, p.vouchers]).toEqual([0, 2]);
+    expect([p.money, p.vouchers]).toEqual([0, vouchers - 1]);
+  });
+
+  it('une voiture de la route ne s’achète pas, et la regagner ne remplace pas celle du joueur', () => {
+    const p = newProgress();
+    p.money = 1e7;
+    expect(buyCar(p, 'nocturne')).toBe(false);
+    expect([p.money, p.cars.nocturne]).toEqual([1e7, undefined]);
+    const level = carLevel('mastoc');
+    Object.assign(p, { xp: xpFor(level), paidLevel: level, pending: [level] });
+    p.cars.mastoc = newCar();
+    p.cars.mastoc.upgrades.engine = 2;
+    expect(claimLevel(p, level)).toBe(true);
+    expect(p.cars.mastoc.upgrades.engine).toBe(2);
+  });
+
+  it('un meilleur receleur ajoute sa part à chaque contrat', () => {
+    const pay = (level: number): number => settleContract(atLevel(level), storyContract(1), result(), 'miramar', DAY).total;
+    const [before, after] = [pay(1), pay(LEVELS.last)];
+    expect(after - before).toBeCloseTo(storyContract(1).pay * 0.15, -1);
   });
 
   it('l’avantage de l’atelier divise les réparations par deux', () => {
@@ -118,7 +175,7 @@ describe('XP d’un contrat', () => {
     expect(successRate(result({ won: false }), 1)).toBe(0);
   });
 
-  it('le premier contrat réussi fait passer au moins un niveau', () => {
+  it('le premier contrat réussi fait passer au moins un palier', () => {
     const p = newProgress();
     const { xp } = settleContract(p, storyContract(0), result({ wear: 0.3, spotted: 4 }), 'miramar', DAY);
     expect(xp.after.level).toBeGreaterThan(1);
@@ -192,8 +249,11 @@ describe('succès', () => {
   it('sont tous atteignables et décrits', () => {
     const p = newProgress();
     p.money = 1e7;
-    for (const id of ['pico', 'bastion', 'vesper'] as const) buyCar(p, id);
-    for (const id of UPGRADE_IDS) while (buyUpgrade(p, id));
+    for (const car of CAR_IDS) {
+      if (!buyCar(p, car)) p.cars[car] ??= newCar();
+      chooseCar(p, car);
+      for (const id of UPGRADE_IDS) while (buyUpgrade(p, id));
+    }
     for (const id of COUNT_IDS) p.counts[id] = 1e6;
     p.story = STORY.length;
     p.seenHideouts = new Array(ACHIEVEMENTS.find((a) => a.id === 'allKeys')!.value).fill('miramar');
@@ -201,6 +261,10 @@ describe('succès', () => {
     claimAtGarage(p);
     expect([...p.achievements].sort()).toEqual(ACHIEVEMENTS.map((a) => a.id).sort());
     expect(claimAtGarage(p)).toEqual([]);
+    // Chaque succès a donné son joker.
+    const given = ACHIEVEMENTS.reduce((sum, a) => sum + a.joker[1], 0);
+    const first = Object.values(FIRST_JOKERS).reduce((a, b) => a + b, 0);
+    expect(Object.values(p.jokers).reduce((a, b) => a + b, 0)).toBe(given + first);
     for (const a of ACHIEVEMENTS) {
       expect(countText(a.stat, a.value)).not.toMatch(/[{}]|undefined/);
       expect(achievementName(a)).toBeTruthy();

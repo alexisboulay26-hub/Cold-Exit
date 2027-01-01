@@ -346,6 +346,19 @@ function addParts(m: MeshBuilder, b: BodySurface, l: AtlasLayout, detail: Detail
     const z = s.roofEndZ - 0.06;
     m.box(0, b.roofHeight(0, s.roofEndZ) - 0.02, z, b.halfWidth - s.tumble - 0.1, 0.016, 0.12, paintU, paintV, 0, 0.16);
   }
+  if (d.spoiler === 'wing') {
+    // Sur une compacte, l'aileron prolonge le toit ; sinon, il se dresse au bout du coffre.
+    const onRoof = s.deckZ - b.zRear < 0.3;
+    const z = onRoof ? s.roofEndZ - 0.1 : b.zRear + 0.16;
+    const base = onRoof ? b.roofHeight(0, s.roofEndZ) - 0.03 : b.topLine(z);
+    const y = base + (onRoof ? 0.1 : 0.17);
+    const w = b.halfWidth - (onRoof ? s.tumble + 0.07 : 0.12);
+    m.box(0, y, z, w, 0.014, 0.12, paintU, paintV, 0, 0.14);
+    for (const side of [1, -1]) {
+      m.box(w * side, y - 0.005, z, 0.012, 0.055, 0.14, blackU, blackV);
+      m.box(w * 0.62 * side, (base + y) / 2, z + 0.02, 0.018, (y - base) / 2, 0.055, blackU, blackV);
+    }
+  }
 
   if (d.lightBar) {
     const y = b.roofHeight(0, -0.2) + 0.045;

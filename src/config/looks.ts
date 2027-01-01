@@ -24,6 +24,12 @@ export const PAINTS = {
   charbon: { color: 0x24272a, metallic: 0, rough: 0.8 },
   sable: { color: 0xb59b6e, metallic: 0, rough: 0.8 },
   olive: { color: 0x59613d, metallic: 0, rough: 0.8 },
+  citron: { color: 0xd8c52a, metallic: 0, rough: 0.27 },
+  framboise: { color: 0xb02a5b, metallic: 0, rough: 0.27 },
+  glacier: { color: 0x9cc7d4, metallic: 0, rough: 0.27 },
+  perle: { color: 0xe3dfe6, metallic: 0.4, rough: 0.26 },
+  emeraude: { color: 0x0f6b4a, metallic: 0.6, rough: 0.27 },
+  grenat: { color: 0x5e1226, metallic: 0.6, rough: 0.27 },
   aurore: { color: 0x9a5cae, metallic: 0.5, rough: 0.27 },
   or: { color: 0xc6952a, metallic: 0.85, rough: 0.3 },
 } as const satisfies Record<string, PaintDef>;
@@ -40,6 +46,8 @@ export const RIMS = {
   blanches: { style: 'steel', color: 0xf0ece2 },
   massives: { style: 'heavy', color: 0x8d9296 },
   bronze: { style: 'multi', color: 0x7d5736 },
+  carbone: { style: 'heavy', color: 0x202224 },
+  rubis: { style: 'five', color: 0xa3202c },
 } as const satisfies Record<string, RimsDef>;
 
 /** Motifs : le nom du dessin sur la carrosserie (`cars/carPaint.ts`). La couleur suit celle de la peinture. */
@@ -59,6 +67,7 @@ export const SMOKES = {
   verte: 0x86e08e,
   rose: 0xff8fb0,
   violette: 0xb794ff,
+  ambre: 0xffb257,
 } as const;
 
 export type PaintId = keyof typeof PAINTS;

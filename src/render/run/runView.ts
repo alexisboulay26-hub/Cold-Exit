@@ -86,6 +86,8 @@ export class RunView {
   /** Le joueur a pris la voiture relais : ses bosses sont restées sur l'autre. */
   private swapped = false;
   private carId: PlayerCarId = 'marlo';
+  /** Voitures du joueur déjà dessinées, la dernière en tête. */
+  private viewed: PlayerCarId[] = [];
   // Demi-plans latéraux de la caméra, pour écarter ce qui n'est pas à l'image.
   private cx = 0;
   private cz = 0;
@@ -136,6 +138,8 @@ export class RunView {
 
   /** Peinture, jantes, motif et fumée choisis par le joueur. */
   wear(car: PlayerCarId, look: CarLook): void {
+    this.viewed = [car, ...this.viewed.filter((id) => id !== car)];
+    for (const id of this.viewed.splice(VIEW.playerCars)) this.fleet.release(id);
     this.fleet.dress(car, look);
     this.effects.setSmoke(smokeColor(look));
   }

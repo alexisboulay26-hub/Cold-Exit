@@ -1,28 +1,23 @@
 import { StreetMemory } from '../ai/memory';
-import { ASSETS, type AssetId } from '../config/assets';
+import { FIRST_JOKERS, MAX_STOCK, type AssetId, type Jokers } from '../config/assets';
 import { GENERATOR, STORY, type Contract } from '../config/contracts';
 import { ECONOMY, type UpgradeId } from '../config/economy';
-import { stockLook, type CarLook, type LookId, type LookSlot } from '../config/looks';
+import type { CarLook, LookId, LookSlot } from '../config/looks';
 import type { HideoutId } from '../config/places';
 import type { TargetId } from '../config/targets';
 import { PRESSURE } from '../config/pressure';
 import { PERKS, type AchievementDef, type AchievementId } from '../config/progression';
 import type { PlayerCarId, VehicleSpec } from '../config/vehicles';
 import { offers } from './contracts';
-import { copyCondition, freshCondition, type CarCondition } from './damage';
+import { copyCondition, freshCondition } from './damage';
 import { patchUp, payout, repairPrice, type Payout } from './economy';
-import { claimAchievements, dayOf, hasPerk, looksOf, noCounts, settleExperience, shelveLevels, zonesOf, type Counts, type DailyState, type XpReport } from './experience';
+import {
+  claimAchievements, dayOf, hasPerk, looksOf, noCounts, nothingKept, settleExperience, shelveLevels, zonesOf, type Counts, type DailyState, type Kept, type XpReport,
+} from './experience';
+import { newCar, type OwnedCar } from './ownedCar';
 import { nextPressure } from './pressure';
 import type { RunResult } from './run';
-import { noUpgrades, tunedSpec, upgradePrice, type Upgrades } from './tuning';
-
-export interface OwnedCar {
-  condition: CarCondition;
-  upgrades: Upgrades;
-  look: CarLook;
-}
-
-export const newCar = (): OwnedCar => ({ condition: freshCondition(), upgrades: noUpgrades(), look: stockLook() });
+import { tunedSpec, upgradePrice } from './tuning';
 
 /** Explications données une seule fois. */
 export type Lesson = 'drive' | 'prepare' | 'memory' | 'garage' | 'watched' | 'patrols';
@@ -47,12 +42,16 @@ export interface Progress {
   /** Rues mémorisées par la police : rang et valeur. */
   memory: [number, number][];
   lessons: Lesson[];
-  /** XP gagnée depuis le début, dernier niveau dont les récompenses ont été mises de côté, et niveaux que le joueur n'a pas encore récupérés. */
+  /** XP gagnée depuis le début, dernier palier dont les récompenses ont été mises de côté, et paliers que le joueur n'a pas encore récupérés. */
   xp: number;
   paidLevel: number;
   pending: number[];
+  /** Acquis d'une ancienne route de récompenses. */
+  kept: Kept;
   /** Améliorations offertes, pas encore utilisées. */
   vouchers: number;
+  /** Jokers en réserve. */
+  jokers: Jokers;
   /** Compteurs de toute la partie, planques et lieux déjà réussis au moins une fois. */
   counts: Counts;
   seenHideouts: HideoutId[];
@@ -80,7 +79,9 @@ export const newProgress = (): Progress => ({
   xp: 0,
   paidLevel: 1,
   pending: [],
+  kept: nothingKept(),
   vouchers: 0,
+  jokers: { ...FIRST_JOKERS },
   counts: noCounts(),
   seenHideouts: [],
   seenTargets: [],
@@ -99,7 +100,16 @@ export const watchedHideouts = (p: Progress): HideoutId[] => (p.hideouts.length 
 
 export const board = (p: Progress): Contract[] => offers(p.story, p.played, p.won, p.recent, zonesOf(p));
 
-export const unlockedAssets = (p: Progress): AssetId[] => ASSETS.filter((a) => p.won >= a.after).map((a) => a.id);
+/** Départ d'une fuite : chaque joker choisi et encore en réserve est dépensé. Renvoie ceux qui servent vraiment. */
+export function spendJokers(p: Progress, wanted: readonly AssetId[]): AssetId[] {
+  const spent = wanted.filter((id) => p.jokers[id] > 0);
+  for (const id of spent) p.jokers[id]--;
+  return spent;
+}
+
+const giveBack = (p: Progress, ids: readonly AssetId[]): void => {
+  for (const id of ids) p.jokers[id] = Math.min(MAX_STOCK, p.jokers[id] + 1);
+};
 
 /** Ce que la police a retenu des contrats précédents. */
 export const policeMemory = (p: Progress, segments: number): StreetMemory => new StreetMemory(segments, p.memory);
@@ -111,8 +121,8 @@ export function keepMemory(p: Progress, memory: StreetMemory): void {
 }
 
 export interface Settlement extends Payout {
-  /** Atouts débloqués par ce contrat. */
-  unlocked: AssetId[];
+  /** Jokers rendus au joueur : tous si l'équipe n'est jamais partie, un seul après une réussite avec l'avantage `recover`. */
+  returned: AssetId[];
   /** La planque vient d'être utilisée deux fois de suite. */
   watched: HideoutId | null;
   /** Dernier contrat écrit réussi à l'instant. */
@@ -123,10 +133,11 @@ export interface Settlement extends Payout {
   xp: XpReport;
 }
 
-/** Inscrit le résultat d'un contrat : argent, XP, état de la voiture, planque, déblocages. */
-export function settleContract(p: Progress, contract: Contract, result: RunResult, hideout: HideoutId, day = dayOf(new Date())): Settlement {
-  const before = unlockedAssets(p);
-  const pay = payout(contract, result);
+/** Inscrit le résultat d'un contrat : argent, XP, état de la voiture, planque, déblocages. `spent` : jokers dépensés au départ. */
+export function settleContract(p: Progress, contract: Contract, result: RunResult, hideout: HideoutId, day = dayOf(new Date()), spent: readonly AssetId[] = []): Settlement {
+  const pay = payout(contract, result, hasPerk(p, 'fence'));
+  const returned = result.reason === 'abandoned' && result.time <= 0 ? [...spent] : result.won && hasPerk(p, 'recover') ? spent.slice(0, 1) : [];
+  giveBack(p, returned);
   // Un abandon n'apprend rien sur le niveau du joueur.
   if (result.reason !== 'abandoned') p.pressure = nextPressure(p.pressure, result.won, p.played);
   p.played++;
@@ -147,7 +158,7 @@ export function settleContract(p: Progress, contract: Contract, result: RunResul
   }
   const watched = result.won ? watchedHideouts(p) : [];
   const xp = settleExperience(p, contract, result, hideout, pay.total, day);
-  return { ...pay, unlocked: unlockedAssets(p).filter((id) => !before.includes(id)), watched: watched[0] ?? null, finale, doubled: false, xp };
+  return { ...pay, returned, watched: watched[0] ?? null, finale, doubled: false, xp };
 }
 
 /** Vidéo regardée jusqu'au bout : le gain de ce contrat est versé une seconde fois, jamais une troisième. */
@@ -193,8 +204,9 @@ export function buyUpgrade(p: Progress, id: UpgradeId): boolean {
 }
 
 export function buyCar(p: Progress, car: PlayerCarId): boolean {
-  if (p.cars[car] || ECONOMY.prices[car] > p.money) return false;
-  p.money -= ECONOMY.prices[car];
+  const price = ECONOMY.prices[car];
+  if (p.cars[car] || price === null || price > p.money) return false;
+  p.money -= price;
   p.cars[car] = newCar();
   p.car = car;
   return true;

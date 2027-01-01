@@ -75,14 +75,15 @@ Tout est dans `src/config/`, jamais dans le code.
 
 | Fichier | Contenu |
 |---|---|
-| `vehicles.ts`, `surfaces.ts`, `input.ts`, `camera.ts` | Sensations de conduite |
+| `vehicles.ts`, `surfaces.ts`, `input.ts`, `camera.ts` | Sensations de conduite, fiche de chaque voiture |
 | `police.ts`, `ai.ts` | Vue, tactiques, renforts, mémoire |
 | `patrol.ts` | Patrouilles ordinaires : nombre, infractions, délais |
 | `pressure.ts` | Difficulté qui s'adapte aux résultats : départ, hausse, baisse, effets |
-| `contracts.ts`, `targets.ts`, `economy.ts` | Contrats, gains, prix |
+| `contracts.ts`, `targets.ts`, `economy.ts` | Contrats, gains, prix des voitures |
+| `assets.ts` | Jokers : réserve de départ, nombre par contrat |
 | `city.ts`, `outskirts.ts`, `places.ts` | Plan de Port-Salin et de ses quartiers |
 | `mechanics.ts` | Moteur, embrayage, chaleur, stabilité |
-| `progression.ts`, `looks.ts`, `feats.ts` | XP, niveaux, récompenses, succès, missions, style |
+| `progression.ts`, `looks.ts`, `feats.ts` | XP par palier, récompenses de la route, succès, missions, style |
 | `quality.ts` | Niveaux d'image et baisse automatique |
 | `audio.ts` | Volumes, moteurs, sirènes, musique |
 | `platform.ts` | Portails, fréquence des vidéos |

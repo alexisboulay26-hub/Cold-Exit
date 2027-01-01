@@ -39,6 +39,8 @@ export const PERCEPTION = {
 export const ALERT = {
   /** Unités actives aux niveaux 1, 2 et 3. */
   units: [2, 4, 6],
+  /** Voitures de police engagées au plus, renforts compris. */
+  most: 8,
   /** Poursuite cumulée qui fait passer aux niveaux 2 et 3 (s). */
   level2After: 45,
   level3After: 110,
@@ -199,7 +201,7 @@ export const TACTICS = {
   /** Part de la vitesse connue utilisée pour estimer où est le joueur hors de vue, et durée utile (s). */
   drift: 0.8,
   driftTime: 11,
-  /** Contact coordonné au niveau 3 : distance où l'unité vise le flanc arrière (m), et répit entre deux (s). */
+  /** Contact coordonné : distance où l'unité vise le flanc arrière (m), et répit entre deux (s). */
   ramRange: 14,
   ramCooldown: 6,
   /** Vitesse du joueur (m/s) sous laquelle on l'encercle au lieu de le pousser : un coup de pare-chocs le ferait repartir. */
@@ -260,7 +262,7 @@ export const DISPATCH = {
   /** Un poursuivant garde son rôle tant qu'un autre n'est pas plus près d'autant. */
   chaserBias: 18,
   /** Point visé par chaque poursuivant : avance (s de trajet du joueur), puis mètres en plus. */
-  chase: { time: [1.4, 2.2], extra: [0, 9] },
+  chase: { time: [1.4, 2.2, 3], extra: [0, 9, 18] },
   /** Unité sans carrefour utile : avance de base, puis par rang. */
   spare: { from: 60, step: 25 },
   /** Couper la route : chances de passage pour garder puis choisir un carrefour, distance minimale, vitesses supposées (m/s), détour, marge (s). */
@@ -278,7 +280,7 @@ export const DISPATCH = {
   patrol: { min: 60, max: 330, memory: 0.6 },
   /** Entrée en scène : écart entre unités, rue assez longue, place dans la rue (part), essais, place à droite et marge au bord, notes. */
   entry: { apart: 14, length: 24, from: 0.35, span: 0.3, tries: 24, side: 1.7, edge: 1.4, likely: 0.05, route: 0.6, chance: 0.5, memory: 0.2 },
-  /** Au niveau 3, ordres attendus avant d'amener une voiture autrement qu'en barrage. */
+  /** Ordres attendus avant d'amener les dernières voitures autrement qu'en barrage. */
   waitForBlock: 5,
   /** Unité à remplacer : blocages de suite, et tolérance de distance en plus pendant une fouille. */
   replace: { jams: 3, search: 60 },

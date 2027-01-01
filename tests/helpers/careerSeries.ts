@@ -6,8 +6,8 @@ import { initPhysics } from '../../src/physics/world';
 import { formatSave, newSave, parseSave } from '../../src/save/save';
 import { buildCity } from '../../src/world/city';
 
-/** Une partie complète au pilote automatique, du premier contrat à l'achat d'une voiture. */
-describe('une partie jouée d’un bout à l’autre', () => {
+/** Une partie complète au pilote automatique, du premier contrat à l'achat d'une voiture. Un fichier par partie : elles se jouent en même temps. */
+export const careerSeries = (seed: number): unknown => describe('une partie jouée d’un bout à l’autre', () => {
   let world: CityWorld;
   beforeAll(async () => {
     await initPhysics();
@@ -15,7 +15,7 @@ describe('une partie jouée d’un bout à l’autre', () => {
     world.setZones([]);
   });
 
-  it.each([1, 2])('partie %i : la première voiture après 2 à 4 réussites, jamais d’argent négatif, toujours une voiture qui roule', (seed) => {
+  it(`partie ${seed} : la première voiture après 2 à 4 réussites, jamais d’argent négatif, toujours une voiture qui roule`, () => {
     let boughtAt = 0;
     const check = (p: Progress, s: CareerStep): void => {
       expect(p.money).toBeGreaterThanOrEqual(0);

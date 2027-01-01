@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { FIRST_JOKERS } from '../../src/config/assets';
+import type { PerkId } from '../../src/config/progression';
 import { GENERATOR, STORY } from '../../src/config/contracts';
 import { CAR_IDS, ECONOMY, UPGRADE_IDS, UPGRADES } from '../../src/config/economy';
 import { TARGETS, type TargetId } from '../../src/config/targets';
@@ -7,7 +9,7 @@ import { difficulty, generateContract, offers, storyContract } from '../../src/g
 import { freshCondition, wear } from '../../src/gameplay/damage';
 import { fragileLoss, patchUp, payout, repairPrice } from '../../src/gameplay/economy';
 import { aimReached } from '../../src/gameplay/objectives';
-import { board, buyCar, buyUpgrade, chooseCar, currentCar, needsRepair, newProgress, repair, repairCost, settleContract, unlockedAssets, watchedHideouts } from '../../src/gameplay/progress';
+import { board, buyCar, buyUpgrade, chooseCar, currentCar, needsRepair, newProgress, repair, repairCost, settleContract, spendJokers, watchedHideouts } from '../../src/gameplay/progress';
 import { tunedSpec, upgradePrice } from '../../src/gameplay/tuning';
 import { result } from '../helpers/results';
 
@@ -170,12 +172,31 @@ describe('progression', () => {
     expect(watchedHideouts(p)).toEqual([]);
   });
 
-  it('les atouts se débloquent un par un, tous avant la fin des contrats écrits', () => {
+  it('un joker choisi est dépensé au départ, et un joker absent ne sert pas', () => {
     const p = newProgress();
-    expect(unlockedAssets(p)).toEqual([]);
-    const seen = [];
-    for (let i = 0; i < 6; i++) seen.push(...settleContract(p, storyContract(i), result(), 'miramar').unlocked);
-    expect(seen.sort()).toEqual(['decoy', 'gate', 'plates', 'relay', 'scanner']);
+    expect(p.jokers).toEqual(FIRST_JOKERS);
+    p.jokers = { scanner: 2, gate: 0, plates: 1, relay: 0, decoy: 0 };
+    expect(spendJokers(p, ['scanner', 'gate'])).toEqual(['scanner']);
+    expect(spendJokers(p, ['scanner', 'plates'])).toEqual(['scanner', 'plates']);
+    expect(spendJokers(p, ['scanner', 'plates'])).toEqual([]);
+    expect(Object.values(p.jokers)).toEqual([0, 0, 0, 0, 0]);
+    // La réserve d'une nouvelle partie n'est jamais partagée avec une autre.
+    expect(newProgress().jokers).toEqual(FIRST_JOKERS);
+  });
+
+  it('les jokers reviennent si l’équipe n’est jamais partie, et un seul après une réussite avec l’avantage', () => {
+    const settle = (kept: PerkId[], over: Parameters<typeof result>[0]) => {
+      const p = newProgress();
+      p.kept.perks = kept;
+      p.jokers = { scanner: 0, gate: 0, plates: 0, relay: 0, decoy: 0 };
+      const { returned } = settleContract(p, storyContract(5), result(over), 'miramar', '2027-01-01', ['gate', 'relay']);
+      return [returned, p.jokers.gate, p.jokers.relay];
+    };
+    expect(settle([], { won: false, reason: 'abandoned', time: 0 })).toEqual([['gate', 'relay'], 1, 1]);
+    expect(settle(['recover'], { won: false, reason: 'abandoned', time: 4 })).toEqual([[], 0, 0]);
+    expect(settle(['recover'], { won: false, reason: 'arrested' })).toEqual([[], 0, 0]);
+    expect(settle([], {})[0]).toEqual([]);
+    expect(settle(['recover'], {})[0]).toEqual(['gate']);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { StreetMemory } from '../ai/memory';
 import { Sound } from '../audio/sound';
+import type { AssetId } from '../config/assets';
 import type { Contract } from '../config/contracts';
 import { DISPLAY } from '../config/display';
 import { GAME } from '../config/game';
@@ -16,7 +17,7 @@ import { assetSlots, claimLevel, dayOf, zonesOf } from '../gameplay/experience';
 import { aimEarned, objectivesOf } from '../gameplay/objectives';
 import { brief, defaultChoice, mostRemembered, planRun, type Briefing, type Choice } from '../gameplay/planning';
 import {
-  board, buyCar, buyUpgrade, chooseCar, claimAtGarage, currentCar, currentSpec, doublePay, keepMemory, policeMemory, repair, setLook, settleContract, stockCar, teach, unlockedAssets, watchedHideouts,
+  board, buyCar, buyUpgrade, chooseCar, claimAtGarage, currentCar, currentSpec, doublePay, keepMemory, policeMemory, repair, setLook, settleContract, spendJokers, stockCar, teach, watchedHideouts,
   type Progress, type Settlement,
 } from '../gameplay/progress';
 import type { Run, RunResult } from '../gameplay/run';
@@ -25,7 +26,7 @@ import { acting } from '../input/intent';
 import type { Platform } from '../platform/platform';
 import { Session, type AdStage } from '../platform/session';
 import { SaveStore, type Loaded, type LoadStatus, type SaveData, type Vault } from '../save/save';
-import { achievementName, goalText, xpText } from '../ui/describe';
+import { achievementName, goalText, jokerText, xpText } from '../ui/describe';
 import { DisplayNotice } from '../ui/displayNotice';
 import { el, setText } from '../ui/dom';
 import { canFill, toggleFull } from '../ui/fullscreen';
@@ -97,6 +98,8 @@ export class Game {
   /** Contrat en cours : ses données, les choix du joueur, puis son bilan. */
   private briefing: Briefing;
   private choice: Choice;
+  /** Jokers dépensés au départ de la fuite en cours. */
+  private spent: AssetId[] = [];
   private settlement: Settlement | null = null;
   private outcome: Outcome | null = null;
   /** Une publicité passe avant ce départ : un second appui ne compte pas. */
@@ -400,7 +403,8 @@ export class Game {
     const first = teach(p, 'garage');
     if (first) this.save();
     const notice: TextKey | null = !this.store.available ? 'save.unavailable' : first ? 'lesson.garage' : null;
-    this.garage.fill(p, notice);
+    // Une voiture gagnée sur la route peut compléter un succès.
+    this.garage.fill(p, this.winNotice() ?? (notice ? () => t(notice) : null));
     this.showCar(p.car);
     this.machine.go('garage');
   }
@@ -418,11 +422,19 @@ export class Game {
     this.showCar(car);
   }
 
+  /** Succès atteint sans rouler, par un achat ou une voiture gagnée : il est accordé tout de suite. */
+  private winNotice(): (() => string) | null {
+    const [first] = claimAtGarage(this.progress);
+    if (!first) return null;
+    this.save();
+    return () => t('garage.won', { name: achievementName(first), xp: xpText(first.xp), joker: jokerText([first.joker]) });
+  }
+
   /** Après un achat accepté : on enregistre tout de suite, puis l'écran se met à jour. */
   private trade(done: boolean): void {
     if (done) {
-      const [first] = claimAtGarage(this.progress);
-      if (first) this.garage.tell(() => t('garage.won', { name: achievementName(first), xp: xpText(first.xp) }));
+      const won = this.winNotice();
+      if (won) this.garage.tell(won);
       this.save();
       this.openZones();
     }
@@ -509,7 +521,7 @@ export class Game {
       briefing: this.briefing,
       choice: this.choice,
       memory: this.memory.top(this.memory.values.length),
-      unlocked: unlockedAssets(p),
+      jokers: p.jokers,
       slots: assetSlots(p),
       pending: p.pending,
       lesson: this.lesson(),
@@ -551,8 +563,12 @@ export class Game {
     const { contract } = briefing;
     const guided = p.won === 0;
     this.memory = this.freshMemory();
+    // Un joker ne part jamais deux fois sans que le joueur l'ait choisi : « Recommencer » repart sans.
+    this.spent = spendJokers(p, choice.assets);
+    choice.assets = [];
+    if (this.spent.length) this.save();
     const setup = planRun(
-      briefing, choice, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory: this.memory, watched: watchedHideouts(p), pressure: p.pressure }, `${contract.id}-${p.played}`, { traffic: engine.stage.spec.traffic, people: engine.stage.spec.pedestrians },
+      briefing, { ...choice, assets: this.spent }, { spec: currentSpec(p), condition: currentCar(p).condition }, { memory: this.memory, watched: watchedHideouts(p), pressure: p.pressure }, `${contract.id}-${p.played}`, { traffic: engine.stage.spec.traffic, people: engine.stage.spec.pedestrians },
     );
     if (guided) setup.wait = POSTS.firstWait;
     this.decor = '';
@@ -605,7 +621,7 @@ export class Game {
   /** La fuite est finie : tout est réglé et enregistré avant même la dernière scène. */
   private finish(r: RunResult): void {
     const p = this.progress;
-    this.settlement = settleContract(p, this.briefing.contract, r, this.choice.hideout);
+    this.settlement = settleContract(p, this.briefing.contract, r, this.choice.hideout, dayOf(new Date()), this.spent);
     keepMemory(p, this.memory);
     this.save();
     if (this.settlement.finale) this.session.celebrate();
@@ -639,6 +655,7 @@ export class Game {
       reward: null,
       pending: [...this.progress.pending],
       taken: [],
+      spent: this.spent,
     };
     this.result.fill(this.outcome);
     this.machine.go('result');

@@ -2,7 +2,7 @@
 import type { TimeOfDay } from './atmosphere';
 import type { TargetId } from './targets';
 
-/** Contraintes. `fragile` : les chocs réduisent le gain. `alerted` : départ en alerte 2. `rising` : alerte rapide. `lone` : un seul atout. */
+/** Contraintes. `fragile` : les chocs réduisent le gain. `alerted` : départ en alerte 2. `rising` : alerte rapide. `lone` : un seul joker. */
 export type RuleId = 'fragile' | 'alerted' | 'rising' | 'lone';
 /** Objectifs bonus, mesurés à la fin de la fuite. */
 export type GoalId = 'time' | 'level' | 'clean' | 'spotted' | 'speed' | 'shortcuts';

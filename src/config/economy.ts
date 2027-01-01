@@ -11,11 +11,16 @@ export const ECONOMY = {
   /** Une réparation ne coûte jamais plus que cette part du gain du dernier contrat. */
   repairCap: 0.25,
   /** Prix pour remettre à neuf une épave, avant plafond. */
-  repairFull: { marlo: 3200, pico: 3600, bastion: 4400, vesper: 7500 } satisfies Record<PlayerCarId, number>,
+  repairFull: {
+    marlo: 3200, moineau: 3000, pico: 3600, lumen: 3800, bastion: 4400, mastoc: 4600, vesper: 7500, ravin: 7000, tonnerre: 8500, nocturne: 12000,
+  } satisfies Record<PlayerCarId, number>,
   repairRound: 10,
   /** Remise en état gratuite de l'équipe : la voiture roule toujours au contrat suivant. */
   patch: { engine: 0.5, tires: 0.8, zones: 0.25, pull: 0.012, bent: 0.3 },
-  prices: { marlo: 0, pico: 12000, bastion: 22000, vesper: 40000 } satisfies Record<PlayerCarId, number>,
+  /** `null` : elle ne se vend pas, elle se gagne sur la route de progression. */
+  prices: {
+    marlo: 0, moineau: null, pico: 12000, lumen: 17000, bastion: 22000, mastoc: null, vesper: 40000, ravin: null, tonnerre: 85000, nocturne: null,
+  } satisfies Record<PlayerCarId, number | null> as Record<PlayerCarId, number | null>,
 } as const;
 
 export type UpgradeId = 'engine' | 'brakes' | 'tires' | 'suspension' | 'armor';
@@ -25,7 +30,9 @@ export const UPGRADES = {
   max: 3,
   /** Prix des niveaux 1, 2 et 3, puis facteur selon la voiture. */
   prices: [1400, 2900, 5200],
-  carFactor: { marlo: 1, pico: 1.1, bastion: 1.3, vesper: 1.6 } satisfies Record<PlayerCarId, number>,
+  carFactor: {
+    marlo: 1, moineau: 1, pico: 1.1, lumen: 1.15, bastion: 1.3, mastoc: 1.4, vesper: 1.6, ravin: 1.8, tonnerre: 2.1, nocturne: 2.8,
+  } satisfies Record<PlayerCarId, number>,
   round: 50,
   engine: { torque: 0.07 },
   brakes: { torque: 0.08, bite: 0.045, capacity: 0.35 },
@@ -35,14 +42,15 @@ export const UPGRADES = {
 } as const;
 
 export const UPGRADE_IDS: readonly UpgradeId[] = ['engine', 'brakes', 'tires', 'suspension', 'armor'];
-export const CAR_IDS: readonly PlayerCarId[] = ['marlo', 'pico', 'bastion', 'vesper'];
+/** Voitures du garage, de la plus modeste à la plus rapide. */
+export const CAR_IDS: readonly PlayerCarId[] = ['marlo', 'moineau', 'pico', 'lumen', 'bastion', 'mastoc', 'vesper', 'ravin', 'tonnerre', 'nocturne'];
 
 /** Échelle des jauges du garage : valeur de la jauge vide, puis pleine, dans l'unité de chaque mesure. */
 export const RATINGS = {
-  power: [25, 215],
-  speed: [40, 90],
-  grip: [0.78, 1.25],
+  power: [25, 290],
+  speed: [40, 105],
+  grip: [0.78, 1.38],
   brakes: [0.7, 1.4],
   armor: [5, 190],
-  stealth: [0.6, 1.08],
+  stealth: [0.6, 1.5],
 } as const;

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ASSETS } from '../../src/config/assets';
+import { ASSET_IDS } from '../../src/config/assets';
 import { TARGETS, type TargetId } from '../../src/config/targets';
 import { PLAYER_CARS } from '../../src/config/vehicles';
 import { generateContract, storyContract } from '../../src/gameplay/contracts';
@@ -86,7 +86,7 @@ describe('préparation d’un contrat', () => {
 
   it('transmet chaque choix à la fuite', () => {
     const [b] = briefings;
-    const choice = { ...defaultChoice(b), post: 2, hideout: b.hideouts[2].id, assets: ASSETS.map((a) => a.id), relay: 0 };
+    const choice = { ...defaultChoice(b), post: 2, hideout: b.hideouts[2].id, assets: [...ASSET_IDS], relay: 0 };
     const memory = new StreetMemory(city.graph.edges.length);
     const run = planRun(b, choice, { spec: PLAYER_CARS.marlo, condition: freshCondition() }, { memory, watched: [], pressure: 0.5 }, 'x');
     expect(run).toMatchObject({ hideout: choice.hideout, wait: b.posts[2].wait, witnesses: false, start: b.posts[2].pose });
@@ -95,7 +95,7 @@ describe('préparation d’un contrat', () => {
     expect(bare.assets).toEqual({ scanner: false, gate: null, fakeAlert: false, falsePlates: false, relay: null });
   });
 
-  it('deux atouts au plus, un seul pour un contrat en solo', () => {
+  it('deux jokers au plus, un seul pour un contrat en solo', () => {
     const c = storyContract(1);
     expect(assetLimit(c)).toBe(2);
     expect(assetLimit({ ...c, rule: 'lone' })).toBe(1);

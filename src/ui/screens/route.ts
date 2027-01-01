@@ -1,14 +1,14 @@
 import { ACHIEVEMENTS, LEVELS, XP, type AchievementDef } from '../../config/progression';
 import { achievementValue, dailyMissions, rewardsAt, standing } from '../../gameplay/experience';
 import type { Progress } from '../../gameplay/progress';
-import { achievementName, countProgress, countText, levelRewards, REWARD_ICON, xpText } from '../describe';
+import { achievementName, countProgress, countText, levelRewards, REWARD_ICON, rewardText, xpText } from '../describe';
 import { el, icon, type IconName } from '../dom';
 import { formatMoney, formatNumber, t } from '../i18n';
 import { badge, button, empty, headline, live, pick, Screen, tr } from '../kit';
 import { levelBar } from '../levelBar';
 
 export interface RouteActions {
-  /** Récupère les récompenses de ces niveaux. */
+  /** Récupère les récompenses de ces paliers. */
   claim(levels: readonly number[]): void;
   back(): void;
 }
@@ -16,7 +16,7 @@ export interface RouteActions {
 type Page = 'rewards' | 'daily' | 'wins';
 const PAGES: readonly (readonly [Page, IconName])[] = [['rewards', 'route'], ['daily', 'calendar'], ['wins', 'star']];
 
-/** Route de progression : récompenses niveau par niveau, missions du jour et succès. */
+/** Route de progression : récompenses palier par palier, missions du jour et succès. */
 export class RouteScreen extends Screen {
   private readonly actions: RouteActions;
   private readonly tabs: HTMLElement;
@@ -26,7 +26,7 @@ export class RouteScreen extends Screen {
   private progress: Progress | null = null;
   private day = '';
   private current: Page = 'rewards';
-  /** Niveau et succès dont le détail est affiché. */
+  /** Palier et succès dont le détail est affiché. */
   private level = 2;
   private win: AchievementDef = ACHIEVEMENTS[0];
 
@@ -126,7 +126,7 @@ export class RouteScreen extends Screen {
     else box.scrollTo({ top: on.offsetTop - (box.clientHeight - on.offsetHeight) / 2, behavior });
   }
 
-  /** La route : une case par niveau, du deuxième au dernier. */
+  /** La route : une case par palier, du deuxième au dernier. */
   private rewards(p: Progress): void {
     const { page } = this;
     const now = standing(p.xp).level;
@@ -200,7 +200,7 @@ export class RouteScreen extends Screen {
     const a = this.win;
     const got = p.achievements.includes(a.id);
     const about = el('p', 'info', page);
-    live(about, () => `${countText(a.stat, a.value)}. ${got ? t('route.got') : countProgress(a.stat, achievementValue(p, a), a.value)}. ${xpText(a.xp)}.`);
+    live(about, () => `${countText(a.stat, a.value)}. ${got ? t('route.got') : countProgress(a.stat, achievementValue(p, a), a.value)}. ${xpText(a.xp)}. ${rewardText({ kind: 'joker', gifts: [a.joker] }, true)}.`);
     live(el('p', 'info dim', page), () => t('route.winsCount', { n: p.achievements.length, v: ACHIEVEMENTS.length }));
   }
 }
