@@ -359,3 +359,12 @@ Demande du joueur : « beaucoup trop simple ». Ces choix remplacent ceux des se
 - **Quatre ne se vendent pas** et se gagnent sur la route : Moineau (10), Mastoc (20), Ravin 4 (35), Nocturne 12 (50). Les autres coûtent de 12 000 € à 85 000 €.
 - La rangée des voitures du garage défile au doigt, à la molette, au clavier et à la manette.
 - **Le garage ne garde en mémoire que les trois dernières voitures regardées** (`VIEW.playerCars`) : sans cela, feuilleter les dix remplissait la mémoire d'un téléphone. Les échantillons de style, plus nombreux, défilent eux aussi sur un écran bas.
+
+## Vidéos de présentation
+
+- **Deux vidéos identiques, une par langue** : 32 secondes, verticales (1080 × 1920, 60 images par seconde), sans aucune parole. Seuls les textes changent.
+- **Tout est filmé dans le vrai moteur**, sans image retouchée : voitures, ville, pluie, fumée et gyrophares sont ceux du jeu. Les caméras et certaines situations sont mises en scène (police placée autour de la voiture, ralentis, commandes écrites d'avance), comme dans toute bande-annonce. En partie, la caméra suit la voiture.
+- **Ce qui est annoncé existe** : huit voitures de police à pression maximale, barrages, herses, mémoire des trajets, dix voitures, 50 paliers, fumée rose gagnée sur la route.
+- **Le son du jeu est enregistré avec l'image**, puis mélangé à une musique entièrement calculée (`music.py`) : aucun échantillon extérieur, donc aucun droit à demander pour la publier.
+- **L'adresse du site n'apparaît pas à l'image** : elle contient le nom du compte, et un lien ne se touche pas dans une vidéo. Elle se met dans le profil ou la description.
+- Les textes évitent le haut, le bas et le bord droit, couverts par les boutons des applications. Les lueurs rouges et bleues du montage alternent 2,5 fois par seconde, pour rester sous le seuil gênant pour les personnes sensibles aux flashs.

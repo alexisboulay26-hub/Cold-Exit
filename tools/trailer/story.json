@@ -1,0 +1,33 @@
+{
+  "about": "Montage commun aux deux langues. Tout est compté en temps (0,4 s). Plans dans l'ordre, puis textes : début, fin, style, français, anglais.",
+  "beat": 0.4,
+  "shots": [
+    ["hook", 8], ["crew", 8], ["go", 4], ["rush", 4], ["tunnel", 4], ["drift", 4], ["air", 4],
+    ["block", 8], ["map", 8], ["cars", 8], ["bust", 6], ["black", 2], ["end", 12]
+  ],
+  "texts": [
+    { "at": 0, "end": 3, "style": "slam", "y": 0.25, "fr": ["*8 VOITURES*", "DE POLICE."], "en": ["*8 POLICE*", "CARS."] },
+    { "at": 3, "end": 5.5, "style": "slam", "y": 0.25, "fr": ["1 SEUL", "PILOTE."], "en": ["ONLY 1", "DRIVER."] },
+    { "at": 5.5, "end": 8, "style": "giant", "y": 0.26, "fr": ["*TOI.*"], "en": ["*YOU.*"] },
+    { "at": 8.5, "end": 11.75, "style": "type", "y": 0.72, "fr": ["LE CASSE", "EST FINI."], "en": ["THE HEIST", "IS OVER."] },
+    { "at": 12, "end": 16, "style": "slam", "y": 0.25, "fr": ["TON BOULOT", "*COMMENCE.*"], "en": ["YOUR JOB", "*STARTS NOW.*"] },
+    { "at": 16, "end": 20, "style": "giant", "y": 0.27, "fr": ["*FONCE.*"], "en": ["*DRIVE.*"] },
+    { "at": 20, "end": 24, "style": "giant", "y": 0.27, "fr": ["SÈME-LES."], "en": ["LOSE THEM."] },
+    { "at": 24, "end": 28, "style": "giant", "y": 0.27, "fr": ["ACCÉLÈRE."], "en": ["FASTER."] },
+    { "at": 28, "end": 32, "style": "giant", "y": 0.25, "fr": ["DÉRAPE."], "en": ["DRIFT."] },
+    { "at": 32, "end": 36, "style": "giant", "y": 0.25, "fr": ["*DISPARAIS.*"], "en": ["*VANISH.*"] },
+    { "at": 36, "end": 39.5, "style": "slam", "y": 0.24, "fr": ["BARRAGES."], "en": ["ROADBLOCKS."] },
+    { "at": 40, "end": 44, "style": "slam", "y": 0.24, "fr": ["*HERSES.*"], "en": ["*SPIKE*", "*STRIPS.*"] },
+    { "at": 44, "end": 47.75, "style": "slam", "y": 0.19, "fr": ["LA POLICE RETIENT", "*TES TRAJETS.*"], "en": ["THE POLICE LEARN", "*YOUR ROUTES.*"] },
+    { "at": 48, "end": 52, "style": "slam", "y": 0.19, "fr": ["CHANGE", "DE ROUTE."], "en": ["SWITCH", "IT UP."], "accent": "#8fe9ee" },
+    { "at": 52, "end": 56.75, "style": "count", "y": 0.275, "fr": ["VOITURES", "VOITURE"], "en": ["CARS", "CAR"] },
+    { "at": 57, "end": 60, "style": "slam", "y": 0.24, "fr": ["*50 PALIERS*", "À DÉBLOQUER"], "en": ["*50 LEVELS*", "TO UNLOCK"] },
+    { "at": 61, "end": 66, "style": "type", "y": 0.24, "fr": ["UNE SEULE", "ERREUR…"], "en": ["ONE", "MISTAKE…"] },
+    { "at": 66, "end": 68, "style": "flat", "y": 0.47, "fr": ["…ET C’EST", "*FINI.*"], "en": ["…AND IT’S", "*OVER.*"] },
+    { "at": 71, "end": 80, "style": "line", "y": 0.37, "fr": ["TU TIENDRAS", "COMBIEN DE TEMPS ?"], "en": ["HOW LONG", "WILL YOU LAST?"] },
+    { "at": 73, "end": 80, "style": "button", "y": 0.715, "fr": ["JOUE DANS TON NAVIGATEUR", "GRATUIT · SANS TÉLÉCHARGEMENT"], "en": ["PLAY IN YOUR BROWSER", "FREE · NO DOWNLOAD"] }
+  ],
+  "logo": { "at": 68, "y": 0.22 },
+  "cars": ["marlo", "moineau", "pico", "lumen", "bastion", "mastoc", "vesper", "ravin", "tonnerre", "nocturne"],
+  "carStep": 0.5
+}

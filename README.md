@@ -69,6 +69,20 @@ Autres outils : `npm run covers` refait les vignettes, `npx tsx tools/screens.mt
 et `python3 tools/hear.py sortie.wav` cherche coupures, saturation et claquements (Python avec numpy).
 En développement, `?portail` simule un portail et ses vidéos, `?fuite=3&bot` lance une fuite pilotée.
 
+## Vidéos de présentation
+
+Une vidéo verticale de 32 secondes par langue, sans paroles, filmée image par image dans le vrai moteur du jeu.
+Il faut Python avec numpy, et ffmpeg. Compter une demi-heure pour le tournage en pleine définition, et quelques minutes par montage.
+
+```bash
+npx tsx tools/trailer/film.mts captures/plans                                     # tourne les plans et leur son
+python3 tools/trailer/music.py captures/plans captures/son.wav                    # musique calculée + son du jeu
+npx tsx tools/trailer/edit.mts captures/plans captures/son.wav fr captures/fr.mp4 # monte une langue (fr ou en)
+```
+
+L'ordre des plans et tous les textes sont dans `tools/trailer/story.json`, les scènes dans `tools/trailer/shots.mts`.
+Aperçu rapide : ajouter `taille=270x480 images=30 qualite=medium` au tournage, `taille=270x480 images=30` au montage.
+
 ## Où sont les réglages
 
 Tout est dans `src/config/`, jamais dans le code.
