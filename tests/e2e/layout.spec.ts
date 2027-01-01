@@ -4,6 +4,10 @@ import { expectState, openGame } from './helpers';
 const SIZES = [
   { width: 640, height: 360 },
   { width: 800, height: 450 },
+  // Cadres de CrazyGames sur ordinateur, hors plein écran.
+  { width: 821, height: 462 },
+  { width: 907, height: 510 },
+  { width: 1216, height: 684 },
   { width: 844, height: 390 },
   { width: 1031, height: 580 },
   { width: 1920, height: 1080 },
@@ -126,6 +130,24 @@ for (const locale of ['fr-FR', 'en-GB']) {
       await page.locator('.contracts .btn-go').click();
       await expectState(page, 'prepare');
       await checkSizes(page, 'préparation');
+    });
+
+    test('au volant, tout texte reste lisible dans un petit cadre', async ({ page }) => {
+      await openGame(page, '?qualite=low', true);
+      await page.locator('.welcome .btn-go').click();
+      await expectState(page, 'drive');
+      await page.keyboard.down('KeyW');
+      await page.waitForTimeout(4000);
+      for (const size of SIZES.filter((s) => s.width >= 800)) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(200);
+        const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#ui *')].filter((e) => {
+          const own = [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim());
+          const r = e.getBoundingClientRect();
+          return own && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width > 0 && parseFloat(getComputedStyle(e).fontSize) < 10.95;
+        }).map((e) => `${e.className} ${e.textContent} ${getComputedStyle(e).fontSize}`));
+        expect.soft(small, `${size.width}×${size.height}`).toEqual([]);
+      }
     });
 
     test('style et route tiennent sur tous les écrans', async ({ page }) => {

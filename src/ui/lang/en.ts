@@ -29,7 +29,7 @@ export const en: Record<TextKey, string> = {
   'compass.east': 'heading east',
   'compass.west': 'heading west',
   'radio.alarm': 'Alarm triggered, {street}. All units respond.|Robbery in progress, {street}. Sending cars.',
-  'radio.witness': 'Witness reports a sedan, {street}, {heading}.|Suspicious car speeding, {street}, {heading}.',
+  'radio.witness': 'Witness reports a sedan, {street}, {heading}.|Suspicious car, {street}, {heading}.',
   'radio.spotted': 'Visual contact, {street}, {heading}.|Got the car in sight, {street}, {heading}!',
   'radio.again': 'There it is! {street}, {heading}.|Car found again, {street}, {heading}.',
   'radio.lostSight': 'Lost visual, {street}, {heading}. Sweeping the area.|No visual. Last seen {street}, {heading}.',

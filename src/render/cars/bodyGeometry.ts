@@ -192,35 +192,40 @@ function addArches(m: MeshBuilder, b: BodySurface, l: AtlasLayout): void {
   for (const side of [1, -1]) {
     for (const sign of [1, -1]) {
       const zc = (sign * b.dims.wheelbase) / 2;
-      const arch: Column[] = b.columns.filter((c) => c.arch > 0 && Math.abs(c.z - zc) <= b.archRadius);
-      if (arch.length < 2) continue;
+      const open = (c: Column): boolean => c.arch > 0 && Math.abs(c.z - zc) <= b.archRadius;
+      const first = b.columns.findIndex(open);
+      const count = b.columns.filter(open).length;
+      if (count < 2) continue;
+      // Une colonne de plus à chaque bout : le passage descend jusqu'au bas de caisse. Sans elles, la route se voyait à
+      // travers la voiture quand ses roues braquaient.
+      const arch = b.columns.slice(Math.max(0, first - 1), first + count + 1).map((c) => ({ c, y: Math.max(c.arch, c.bottom) }));
       const ids: number[] = [];
       const wall: number[] = [];
-      for (const c of arch) {
-        b.pointOn(c, c.arch, point);
-        ids.push(m.vertex(point.x * side, c.arch, c.z, u, v));
+      for (const { c, y } of arch) {
+        b.pointOn(c, y, point);
+        ids.push(m.vertex(point.x * side, y, point.z, u, v));
       }
-      for (const c of arch) {
-        b.pointOn(c, c.arch, point);
-        const id = m.vertex((point.x - depth) * side, c.arch, c.z, u, v);
+      for (const { c, y } of arch) {
+        b.pointOn(c, y, point);
+        const id = m.vertex((point.x - depth) * side, y, point.z, u, v);
         ids.push(id);
         wall.push(id);
       }
       m.grid(ids, arch.length, 2, side > 0);
       const mid = m.vertex((b.halfWidth - depth - 0.02) * side, b.dims.wheelRadius * 0.7, zc, u, v);
-      for (let i = 1; i < wall.length; i++) {
-        if (side > 0) m.triangle(mid, wall[i], wall[i - 1]);
-        else m.triangle(mid, wall[i - 1], wall[i]);
+      for (let i = 0; i < wall.length; i++) {
+        const before = wall[(i || wall.length) - 1];
+        if (side > 0) m.triangle(mid, wall[i], before);
+        else m.triangle(mid, before, wall[i]);
       }
     }
   }
-  const s = b.design.shape;
-  const y = s.sill + 0.02;
+  const floor = b.design.shape.sill + 0.02;
   const w = b.halfWidth - 0.1;
-  const a = m.vertex(-w, y, b.zRear + 0.12, u, v);
-  const c = m.vertex(w, y, b.zRear + 0.12, u, v);
-  const d = m.vertex(w, y, b.zFront - 0.14, u, v);
-  const e = m.vertex(-w, y, b.zFront - 0.14, u, v);
+  const a = m.vertex(-w, floor, b.zRear + 0.12, u, v);
+  const c = m.vertex(w, floor, b.zRear + 0.12, u, v);
+  const d = m.vertex(w, floor, b.zFront - 0.14, u, v);
+  const e = m.vertex(-w, floor, b.zFront - 0.14, u, v);
   m.quad(a, c, d, e);
 }
 

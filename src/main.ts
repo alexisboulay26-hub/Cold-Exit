@@ -25,7 +25,9 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(__DEV_TOOLS__ ? location.search : '');
   if (__DEV_TOOLS__ && (await devPage(params))) return;
   const platform = __DEV_TOOLS__ && params.has('portail') ? new (await import('./dev/fakePortal')).FakePortal() : await choosePlatform();
-  await (await import('./app/game')).startGame(canvas, ui, platform, params.get('qualite') as QualitySetting | null);
+  // Le portail répond pendant que le jeu se télécharge.
+  const opening = platform.open();
+  await (await import('./app/game')).startGame(canvas, ui, platform, opening, params.get('qualite') as QualitySetting | null);
 }
 
 void boot();

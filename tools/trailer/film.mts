@@ -1,18 +1,22 @@
 /**
  * Tourne les plans des vidéos de présentation dans le vrai moteur, image par image, avec le vrai son du jeu :
  * `npx tsx tools/trailer/film.mts dossier [plans=hook,go] [taille=1080x1920] [images=60] [qualite=high] [son=0]`.
+ * `liste=apercu` prend les plans de l'aperçu muet de CrazyGames (`preview.mts`) ; `une` ne tourne que la première image.
  * Chaque plan devient `dossier/<plan>/0000.jpg…` et `dossier/<plan>.f32` (stéréo, 48 kHz, flottants).
  * Le montage se fait ensuite avec `music.py` et `edit.mts`.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { openStudio } from '../browser.mjs';
-import { RATE, SHOTS, type Shot } from './shots.mjs';
+import { PREVIEW } from './preview.mjs';
+import { RATE, SHOTS as TRAILER, type Shot } from './shots.mjs';
 
 const [out, ...rest] = process.argv.slice(2);
 const args = new Map(rest.map((a) => a.split('=') as [string, string]));
 const [width, height] = (args.get('taille') ?? '1080x1920').split('x').map(Number);
 const fps = Number(args.get('images') ?? 60);
 const quality = args.get('qualite') ?? 'high';
+const SHOTS = args.get('liste') === 'apercu' ? PREVIEW : TRAILER;
+const once = rest.includes('une');
 const names = args.get('plans')?.split(',') ?? SHOTS.map((s) => s.name);
 
 const studio = await openStudio();
@@ -40,7 +44,7 @@ async function film(shot: Shot): Promise<void> {
     return new RegExp(`^(async )?${k}\\(`).test(text) ? text : `${k}: ${text}`;
   });
   await page.evaluate(`window.__shot = { ${hooks.join(',\n')} }`);
-  const pcm = await page.evaluate(async ({ seconds, preroll, fps, sound }) => {
+  const pcm = await page.evaluate(async ({ seconds, preroll, fps, sound, once }) => {
     const w = window as any;
     const shot = w.__shot;
     const R = w.__run;
@@ -48,6 +52,10 @@ async function film(shot: Shot): Promise<void> {
     const view = engine.runView;
     const { camera } = engine.stage;
     const kit: any = { R, engine, view, camera, t: 0, k: 0, run: R?.run, store: {}, seconds };
+    // 0 pour une image couchée, 1 pour une image nettement debout.
+    kit.tall = Math.min(1, Math.max(0, (innerHeight / innerWidth - 0.6) / 0.9));
+    // Les plans sont réglés pour une image 9:16 : plus large, l'angle se resserre pour garder la même surface.
+    const lens = Math.sqrt((9 / 16) * (innerHeight / innerWidth));
     const mod = (path: string): Promise<any> => import(/* @vite-ignore */ path);
     const { Bot } = await mod('/src/dev/bot.ts');
     const { Rng } = await mod('/src/core/rng.ts');
@@ -84,7 +92,7 @@ async function film(shot: Shot): Promise<void> {
     /** Place la caméra, avec un léger tremblement de caméra portée et un penché (degrés). */
     kit.look = (from: number[], to: number[], fov: number, shake = 0, roll = 0): void => {
       const s = (a: number, b: number): number => (Math.sin(kit.t * a) + Math.sin(kit.t * b + 1.7)) * 0.5 * shake;
-      camera.fov = fov;
+      camera.fov = (Math.atan(Math.tan((fov * Math.PI) / 360) * lens) * 360) / Math.PI;
       if (camera.view?.enabled) camera.clearViewOffset();
       camera.position.set(from[0] + s(31, 47), from[1] + s(37, 53), from[2] + s(29, 43));
       camera.up.set(0, 1, 0);
@@ -129,7 +137,7 @@ async function film(shot: Shot): Promise<void> {
       engine.simulate(1 / 60, shot.drive?.(kit) ?? kit.bot.intent);
       engine.follow(1 / 60, (clock += 1 / 60));
     }
-    const frames = Math.round(seconds * fps);
+    const frames = once ? 1 : Math.round(seconds * fps);
     const screen = engine.stage.renderer.domElement as HTMLCanvasElement;
     const canvas = shot.paint ? document.createElement('canvas') : screen;
     canvas.width = screen.width;
@@ -190,7 +198,7 @@ async function film(shot: Shot): Promise<void> {
     let s = '';
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(s);
-  }, { seconds: shot.seconds, preroll: shot.preroll ?? 0, fps, sound: args.get('son') !== '0' && !shot.mute });
+  }, { seconds: shot.seconds, preroll: shot.preroll ?? 0, fps, sound: args.get('son') !== '0' && !shot.mute && !once, once });
   if (pcm) writeFileSync(`${out}/${shot.name}.f32`, Buffer.from(pcm, 'base64'));
   await page.close();
   console.log(`${shot.name} : ${Math.round(shot.seconds * fps)} images en ${Math.round((Date.now() - started) / 1000)} s`);

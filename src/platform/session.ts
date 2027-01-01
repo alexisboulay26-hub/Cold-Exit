@@ -1,5 +1,5 @@
 import { ADS, PORTAL } from '../config/platform';
-import type { Platform } from './platform';
+import type { Platform, Standing } from './platform';
 
 /** `asked` : demande en cours, rien à l'écran. `showing` : une vidéo est affichée. */
 export type AdStage = 'none' | 'asked' | 'showing';
@@ -18,6 +18,7 @@ export class Session {
   /** Ce qui se passe dans le jeu, puis ce que le portail en sait. */
   private playing = false;
   private told = false;
+  private standing: Standing | null = null;
   private finished = false;
   private finishedTold = false;
   private away = false;
@@ -69,6 +70,12 @@ export class Session {
     if (this.platform.ready && this.stage === 'none') this.platform.celebrate();
   }
 
+  /** Où en est le joueur, pour le portail qui suit son avancement. */
+  report(standing: Standing): void {
+    this.standing = standing;
+    this.sync();
+  }
+
   /** Met le portail au courant de ce qu'il ne sait pas encore. */
   private sync(): void {
     const { platform } = this;
@@ -76,6 +83,10 @@ export class Session {
     if (this.finished && !this.finishedTold) {
       this.finishedTold = true;
       platform.loaded();
+    }
+    if (this.standing) {
+      platform.report(this.standing);
+      this.standing = null;
     }
     if (this.away && platform.watchesFocus) return;
     if (this.playing === this.told) return;

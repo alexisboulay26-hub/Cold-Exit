@@ -6,7 +6,11 @@ const SDK = { poki: 'https://game-cdn.poki.com/scripts/v2/poki-sdk.js', crazygam
 declare global {
   interface Window {
     __calls: string[];
+    __done: number[];
+    __context: Record<string, string | number>;
     __cloud: Record<string, string>;
+    /** Connexion : le portail met la partie du compte à la place de celle de l'invité. */
+    __login(user: object, cloud: Record<string, string>): void;
     __mute(on: boolean): void;
   }
 }
@@ -35,8 +39,9 @@ const POKI = `
     rewardedBreak: (f) => video('video', f),
   };`;
 
-const crazy = (ads: boolean, saved: string | null) => `
+const crazy = (ads: boolean, saved: string | null, locale = 'en-US') => `
   window.__calls = [];
+  window.__done = [];
   const log = (n) => window.__calls.push(n);
   window.__cloud = ${saved ? `{ 'cold-exit.save': ${JSON.stringify(saved)} }` : '{}'};
   const listeners = [];
@@ -52,9 +57,10 @@ const crazy = (ads: boolean, saved: string | null) => `
     game: {
       settings: { muteAudio: false }, addSettingsChangeListener: (f) => listeners.push(f),
       loadingStart: () => log('loading'), loadingStop: () => log('loaded'), gameplayStart: () => log('start'), gameplayStop: () => log('stop'), happytime: () => log('happy'),
+      reportGameCompletedPercentage: (n) => window.__done.push(n), setGameContext: (c) => { window.__context = c; },
     },
     data: { getItem: (k) => window.__cloud[k] ?? null, setItem: (k, v) => { window.__cloud[k] = v; } },
-    user: { systemInfo: { locale: 'en-US', device: { type: 'desktop' } } },
+    user: { systemInfo: { locale: '${locale}', device: { type: 'desktop' } }, addAuthListener: (f) => { window.__login = (u, cloud) => { window.__cloud = cloud; f(u); }; } },
   } };`;
 
 interface Watch {
@@ -85,10 +91,15 @@ const expectCalls = (page: Page, wanted: string[]): Promise<void> => expect.poll
 const go = (page: Page): Promise<void> => page.locator('.screen:not([hidden]) .btn-go').click();
 const atWheel = (page: Page): Promise<void> => expect(page.locator('.screen:not([hidden])')).toHaveCount(0, { timeout: 40_000 });
 
-/** De l'ouverture à la dernière validation avant de conduire. Une ancienne partie choisit aussi sa langue, une fois. */
-async function prepared(page: Page): Promise<void> {
-  await expect(page.locator('.welcome')).toBeVisible();
-  await go(page);
+/**
+ * De l'ouverture à la dernière validation avant de conduire. Une ancienne partie choisit aussi sa langue, une fois,
+ * sauf sur un portail qui la connaît.
+ */
+async function prepared(page: Page, direct = false): Promise<void> {
+  if (!direct) {
+    await expect(page.locator('.welcome')).toBeVisible();
+    await go(page);
+  }
   await expect(page.locator('.garage')).toBeVisible();
   await go(page);
   await expect(page.locator('.contracts')).toBeVisible();
@@ -176,10 +187,10 @@ test('Poki : un nouveau joueur conduit tout de suite et ne voit aucune publicit�
 
 test('CrazyGames, lancement « Basic » : sans publicité, tout marche et aucun bouton n’est sans effet', async ({ page }) => {
   const watch = await open(page, 'crazygames', crazy(false, SAVED), null);
-  // La partie vient du compte du joueur, la langue du portail.
-  await expect(page.locator('.welcome')).toBeVisible();
+  // La partie vient du compte du joueur, la langue du portail : rien à choisir.
+  await expect(page.locator('.garage')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
-  await prepared(page);
+  await prepared(page, true);
   await go(page);
   await atWheel(page);
   await drive(page);
@@ -189,13 +200,17 @@ test('CrazyGames, lancement « Basic » : sans publicité, tout marche et aucun 
   await expect(page.locator('.result')).toBeVisible();
   await expect(page.locator('.btn-reward')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(window.__cloud['cold-exit.save']).progress.played)).toBe(5);
+  // Rien d'enregistré hors du compte, et le portail sait où en est le joueur.
+  expect(await page.evaluate(() => localStorage.getItem('cold-exit.save'))).toBeNull();
+  expect(await page.evaluate(() => window.__done.length)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__context)).toMatchObject({ won: 3, played: 5, car: 'marlo' });
   expect(watch.errors).toEqual([]);
   expect(watch.outside).toEqual([SDK.crazygames]);
 });
 
 test('CrazyGames, lancement complet : la vidéo est proposée une fois les publicités prouvées', async ({ page }) => {
   await open(page, 'crazygames', crazy(true, SAVED), null);
-  await prepared(page);
+  await prepared(page, true);
   await go(page);
   await atWheel(page);
   await page.keyboard.press('Escape');
@@ -203,6 +218,41 @@ test('CrazyGames, lancement complet : la vidéo est proposée une fois les publi
   await page.locator('.btn-reward').click();
   await expect(page.getByText('Car repaired for free')).toBeVisible();
   await expectCalls(page, ['init', 'loading', 'loaded', 'midgame', 'midgame-end', 'rewarded', 'rewarded-end']);
+});
+
+test('CrazyGames : un nouveau joueur est au volant dès la fin du chargement, dans sa langue', async ({ page }) => {
+  const watch = await open(page, 'crazygames', crazy(false, null, 'fr-FR'), null);
+  await atWheel(page);
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
+  await expectCalls(page, ['init', 'loading', 'loaded']);
+  await drive(page);
+  await expectCalls(page, ['init', 'loading', 'loaded', 'start']);
+  // Pas de bouton plein écran : le site a le sien.
+  await page.keyboard.press('KeyP');
+  await expect(page.locator('.pause')).toBeVisible();
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(page.locator('.options')).toBeVisible();
+  await expect(page.getByText('Plein écran')).toHaveCount(0);
+  expect(watch.errors).toEqual([]);
+});
+
+test('CrazyGames : se connecter en cours de jeu rouvre la partie du compte, jamais pendant une fuite', async ({ page }) => {
+  await open(page, 'crazygames', crazy(false, null), null);
+  await atWheel(page);
+  await drive(page);
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.evaluate((save) => window.__login({ username: 'x' }, { 'cold-exit.save': save }), SAVED);
+  await page.waitForTimeout(800);
+  expect(loads).toBe(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Abandon the job' }).click();
+  await expect(page.locator('.result')).toBeVisible();
+  expect(loads).toBe(0);
+  // La fuite de l'invité vient d'être enregistrée : la partie du compte est intacte.
+  expect(await page.evaluate(() => window.__cloud['cold-exit.save'])).toBe(SAVED);
+  await go(page);
+  await expect.poll(() => loads, { timeout: 30_000 }).toBe(1);
 });
 
 for (const build of ['poki', 'crazygames'] as const) {

@@ -304,6 +304,7 @@ describe('adaptateurs', () => {
         settings: { muteAudio: false },
         addSettingsChangeListener: (f: (s: object) => void) => listeners.push(f),
         loadingStart: vi.fn(), loadingStop: vi.fn(), gameplayStart: vi.fn(), gameplayStop: vi.fn(), happytime: vi.fn(),
+        reportGameCompletedPercentage: vi.fn(), setGameContext: vi.fn(),
       },
       data: { getItem: (k: string) => cloud.get(k) ?? null, setItem: (k: string, v: string) => void cloud.set(k, v) },
       user: { systemInfo: { locale: 'fr-CA', device: { type: 'tablet' } } },
@@ -321,10 +322,95 @@ describe('adaptateurs', () => {
     sdk.listeners[0]({ muteAudio: true });
     expect(p.muted).toBe(true);
     expect(p.onMute).toHaveBeenCalledTimes(1);
-    // La partie va sur le compte du joueur, avec une copie dans le navigateur.
+    // La partie va sur le compte du joueur, et nulle part ailleurs : le portail le demande.
     p.vault().setItem('partie', 'x');
     expect(sdk.cloud.get('partie')).toBe('x');
-    expect(store.get('partie')).toBe('x');
+    expect(store.size).toBe(0);
+  });
+
+  it('CrazyGames : un nouveau joueur conduit sans écran d’accueil, sauf si le portail ne répond pas', async () => {
+    page('ok', { CrazyGames: { SDK: crazySdk(() => undefined) } });
+    const p = new CrazyGamesPlatform();
+    expect(p.patience).toBeGreaterThan(PORTAL.openWait);
+    await p.open();
+    expect(p.direct).toBe(true);
+    page('ok', { CrazyGames: { SDK: crazySdk(() => undefined, { environment: 'disabled' }) } });
+    const q = new CrazyGamesPlatform();
+    await q.open();
+    expect(q.direct).toBe(false);
+  });
+
+  it('CrazyGames : espace les événements répétés d’une seconde, et le dernier état arrive toujours', async () => {
+    vi.useFakeTimers();
+    try {
+      const events: string[] = [];
+      const last: Record<string, number> = {};
+      // Comme le vrai script : un événement répété en moins d'une seconde est ignoré.
+      const log = (name: string) => () => {
+        if (performance.now() - (last[name] ?? -Infinity) <= 1000) throw new Error(`${name} trop tôt`);
+        last[name] = performance.now();
+        events.push(name);
+      };
+      const sdk = crazySdk(() => undefined);
+      Object.assign(sdk.game, { gameplayStart: log('start'), gameplayStop: log('stop') });
+      page('ok', { CrazyGames: { SDK: sdk } });
+      const p = new CrazyGamesPlatform();
+      await p.open();
+      p.gameplayStart();
+      p.gameplayStop();
+      p.gameplayStart();
+      expect(events).toEqual(['start', 'stop']);
+      vi.advanceTimersByTime(1200);
+      expect(events).toEqual(['start', 'stop', 'start']);
+      // Une hésitation qui revient au même état ne dit rien.
+      p.gameplayStop();
+      p.gameplayStart();
+      p.gameplayStop();
+      vi.advanceTimersByTime(5000);
+      expect(events).toEqual(['start', 'stop', 'start', 'stop']);
+      vi.advanceTimersByTime(5000);
+      p.gameplayStart();
+      expect(events.at(-1)).toBe('start');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CrazyGames : annonce l’avancement quand il change, et prévient quand le joueur se connecte', async () => {
+    const accounts: ((user: object | null) => void)[] = [];
+    const sdk = crazySdk(() => undefined, { user: { systemInfo: { locale: 'en-US' }, addAuthListener: (f: (user: object | null) => void) => accounts.push(f) } });
+    page('ok', { CrazyGames: { SDK: sdk } });
+    const p = new CrazyGamesPlatform();
+    p.onAccount = vi.fn();
+    await p.open();
+    for (const level of [1, 1, 26, 50, 63]) p.report({ level, last: 50, facts: { won: level } });
+    expect(sdk.game.reportGameCompletedPercentage.mock.calls.flat()).toEqual([0, 51, 100]);
+    expect(sdk.game.setGameContext).toHaveBeenLastCalledWith({ level: 63, won: 63 });
+    accounts[0](null);
+    expect(p.onAccount).not.toHaveBeenCalled();
+    accounts[0]({ username: 'x' });
+    expect(p.onAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('CrazyGames : la partie d’un invité n’écrase jamais celle du compte qu’il ouvre en cours de jeu', async () => {
+    const sdk = crazySdk(() => undefined);
+    page('ok', { CrazyGames: { SDK: sdk } });
+    const p = new CrazyGamesPlatform();
+    p.onAccount = vi.fn();
+    await p.open();
+    const vault = p.vault();
+    expect(vault.getItem('partie')).toBeNull();
+    vault.setItem('partie', 'invité 1');
+    // Compte neuf : le portail y copie la partie de l'invité, qui continue.
+    vault.setItem('partie', 'invité 2');
+    expect(sdk.cloud.get('partie')).toBe('invité 2');
+    expect(p.onAccount).not.toHaveBeenCalled();
+    // Compte qui a déjà sa partie : le portail la met à la place, et le jeu doit la relire.
+    sdk.cloud.set('partie', 'compte');
+    vault.setItem('partie', 'invité 3');
+    expect(sdk.cloud.get('partie')).toBe('compte');
+    expect(p.onAccount).toHaveBeenCalledTimes(1);
+    expect(p.vault().getItem('partie')).toBe('compte');
   });
 
   it('CrazyGames : lancement « Basic » sans publicité, aucun bouton récompensé', async () => {

@@ -27,7 +27,7 @@ export const fr = {
   'compass.east': 'vers l’est',
   'compass.west': 'vers l’ouest',
   'radio.alarm': 'Alarme déclenchée, {street}. Toutes les unités.|Braquage en cours, {street}. On envoie du monde.',
-  'radio.witness': 'Un témoin signale une berline, {street}, {heading}.|Voiture suspecte à vive allure, {street}, {heading}.',
+  'radio.witness': 'Un témoin signale une berline, {street}, {heading}.|Voiture suspecte, {street}, {heading}.',
   'radio.spotted': 'Contact visuel, {street}, {heading}.|Voiture en vue, {street}, {heading} !',
   'radio.again': 'La revoilà ! {street}, {heading}.|Voiture retrouvée, {street}, {heading}.',
   'radio.lostSight': 'Perdu de vue, {street}, {heading}. On ratisse.|Plus de visuel. Dernière position : {street}, {heading}.',

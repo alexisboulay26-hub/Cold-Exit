@@ -53,7 +53,8 @@ Tous les chemins sont relatifs : le jeu marche dans n'importe quel sous-dossier.
 
 Si le SDK d'un portail est bloqué, en panne ou muet, le jeu se joue en entier sans lui.
 Règles suivies et liens officiels : [docs/PLATEFORMES.md](docs/PLATEFORMES.md).
-Vignettes et textes de présentation : [docs/publication](docs/publication).
+Vignettes et textes de présentation : [docs/publication](docs/publication). Envoi sur CrazyGames, pas à pas :
+[docs/publication/CRAZYGAMES.md](docs/publication/CRAZYGAMES.md).
 
 ## Vérifier
 
@@ -64,7 +65,7 @@ npm run test:e2e     # vrai navigateur : builds, écrans, portails, mémoire
 npm run measure      # accélération, freinage et tenue de route de chaque voiture
 ```
 
-Autres outils : `npm run covers` refait les vignettes, `npx tsx tools/screens.mts dossier` capture tous les écrans.
+Autres outils : `npm run covers` refait la vignette de Poki (celles de CrazyGames : [CRAZYGAMES.md](docs/publication/CRAZYGAMES.md)), `npx tsx tools/screens.mts dossier` capture tous les écrans.
 `npx tsx tools/perf.mts` mesure le coût d'une image, `npx tsx tools/listen.mts sortie.wav` enregistre le son d'une fuite
 et `python3 tools/hear.py sortie.wav` cherche coupures, saturation et claquements (Python avec numpy).
 En développement, `?portail` simule un portail et ses vidéos, `?fuite=3&bot` lance une fuite pilotée.

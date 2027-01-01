@@ -4,7 +4,8 @@ import type { AssetId } from '../config/assets';
 import type { Contract } from '../config/contracts';
 import { DISPLAY } from '../config/display';
 import { GAME } from '../config/game';
-import { ADS, PORTAL } from '../config/platform';
+import { ADS } from '../config/platform';
+import { LEVELS } from '../config/progression';
 import type { Options } from '../config/options';
 import type { QualitySetting } from '../config/quality';
 import { POSTS } from '../config/targets';
@@ -13,7 +14,7 @@ import { StateMachine } from '../core/fsm';
 import { storyContract } from '../gameplay/contracts';
 import { wear } from '../gameplay/damage';
 import { fragileLoss } from '../gameplay/economy';
-import { assetSlots, claimLevel, dayOf, zonesOf } from '../gameplay/experience';
+import { assetSlots, claimLevel, dayOf, levelOf, zonesOf } from '../gameplay/experience';
 import { aimEarned, objectivesOf } from '../gameplay/objectives';
 import { brief, defaultChoice, mostRemembered, planRun, type Briefing, type Choice } from '../gameplay/planning';
 import {
@@ -89,6 +90,8 @@ export class Game {
   private readonly ending: HTMLElement;
   private readonly turn: TurnNotice;
   private readonly display: DisplayNotice;
+  /** Le joueur vient de se connecter : sa partie est peut-être une autre, à relire dès qu'il ne conduit plus. */
+  private otherAccount = false;
   /** Nombre de fois où l'affichage 3D a été perdu. */
   private losses = 0;
   /** Raisons de se taire : le son ne revient que lorsqu'il n'en reste aucune. */
@@ -164,6 +167,10 @@ export class Game {
     this.display = new DisplayNotice(ui);
     this.session.onAd = (stage) => this.duringAd(stage);
     platform.onMute = () => this.silence('portal', platform.muted);
+    platform.onAccount = () => {
+      this.otherAccount = true;
+      if (!engine.run && !this.leaving) this.reopen();
+    };
     engine.onDisplay = (lost) => this.displayLost(lost);
     engine.input.events.on('pause', () => this.pauseKey());
     engine.input.events.on('fullscreen', () => this.fills && toggleFull());
@@ -305,10 +312,16 @@ export class Game {
     }
   }
 
+  /** Relit la partie du compte qui vient de s'ouvrir, comme au premier chargement. */
+  private reopen(): void {
+    location.reload();
+  }
+
   /** Première ouverture : la langue. Ensuite, le jeu reprend tout de suite là où il en était. */
   open(): void {
     const { input } = this.engine;
-    if (this.data.options.language !== 'auto') return this.begin();
+    this.report();
+    if (this.data.options.language !== 'auto' || this.platform.direct) return this.begin();
     this.showPlace(this.briefing.contract);
     this.welcome.fill(this.data.options, input.device, input.pad.playstation);
     this.machine.go('welcome');
@@ -317,7 +330,7 @@ export class Game {
   /** Au volant tant que le premier contrat n'est pas réussi, au garage ensuite. */
   begin(): void {
     // La langue montrée est celle que le joueur accepte : elle ne sera plus demandée.
-    if (this.data.options.language === 'auto') this.changeOptions({ language: language() });
+    if (this.data.options.language === 'auto' && !this.platform.direct) this.changeOptions({ language: language() });
     if (this.progress.won > 0) this.toGarage();
     else {
       this.drive();
@@ -327,6 +340,12 @@ export class Game {
 
   save(): void {
     this.store.store(this.data);
+  }
+
+  /** Dit au portail où en est le joueur. */
+  private report(): void {
+    const p = this.progress;
+    this.session.report({ level: levelOf(p), last: LEVELS.last, facts: { won: p.won, played: p.played, car: p.car, job: this.briefing.contract.id } });
   }
 
   /** Répercute les options du joueur partout où elles comptent. */
@@ -396,6 +415,7 @@ export class Game {
 
   private toGarage(): void {
     if (!this.machine.can('garage')) return;
+    if (this.otherAccount) return this.reopen();
     const p = this.progress;
     // La fuite est finie : un quartier gagné s'ouvre avant le prochain contrat.
     this.engine.stop();
@@ -545,6 +565,7 @@ export class Game {
   /** « En place » et « Recommencer » : seul moment où une publicité peut passer, avant que la fuite commence. */
   private depart(): void {
     if (this.leaving || !this.machine.can('drive')) return;
+    if (this.otherAccount) return this.reopen();
     if (!this.session.intermissionDue(this.progress.won)) {
       this.drive();
       return;
@@ -624,6 +645,7 @@ export class Game {
     this.settlement = settleContract(p, this.briefing.contract, r, this.choice.hideout, dayOf(new Date()), this.spent);
     keepMemory(p, this.memory);
     this.save();
+    this.report();
     if (this.settlement.finale) this.session.celebrate();
     setText(this.ending, t(verdictKey(r)));
     this.ending.dataset.won = r.won ? '1' : '0';
@@ -732,9 +754,8 @@ async function webglBack(boot: BootScreen): Promise<boolean> {
 }
 
 /** Charge la partie enregistrée et le jeu, puis met le joueur au volant ou au garage. */
-export async function startGame(canvas: HTMLCanvasElement, ui: HTMLElement, platform: Platform, forced: QualitySetting | null): Promise<void> {
-  const opening = platform.open();
-  await Promise.race([opening, new Promise((resolve) => setTimeout(resolve, PORTAL.openWait * 1000))]);
+export async function startGame(canvas: HTMLCanvasElement, ui: HTMLElement, platform: Platform, opening: Promise<void>, forced: QualitySetting | null): Promise<void> {
+  await Promise.race([opening, new Promise((resolve) => setTimeout(resolve, platform.patience * 1000))]);
   // Le stockage est choisi une fois : un portail qui répond en retard ne remplace pas la partie en cours.
   let vault: Vault | null = null;
   const store = new SaveStore(() => (vault ??= platform.vault()));

@@ -368,3 +368,30 @@ Demande du joueur : « beaucoup trop simple ». Ces choix remplacent ceux des se
 - **Le son du jeu est enregistré avec l'image**, puis mélangé à une musique entièrement calculée (`music.py`) : aucun échantillon extérieur, donc aucun droit à demander pour la publier.
 - **L'adresse du site n'apparaît pas à l'image** : elle contient le nom du compte, et un lien ne se touche pas dans une vidéo. Elle se met dans le profil ou la description.
 - Les textes évitent le haut, le bas et le bord droit, couverts par les boutons des applications. Les lueurs rouges et bleues du montage alternent 2,5 fois par seconde, pour rester sous le seuil gênant pour les personnes sensibles aux flashs.
+
+## Version CrazyGames
+
+Règles relues dans la documentation officielle le 01/01/2027. Les versions du site et de Poki ne changent pas de comportement.
+
+- **Un nouveau joueur est directement au volant.** CrazyGames demande un clic au plus avant de jouer, et que la langue vienne de son
+  SDK : l'écran d'accueil (langue, commandes) n'apparaît pas. Les deux choix restent dans les options, et la leçon de conduite montre
+  les touches. Si le SDK ne répond pas, l'écran d'accueil revient.
+- **La partie n'est enregistrée que sur le compte CrazyGames**, sans copie dans le navigateur : ils le demandent, et une copie pourrait
+  contredire celle du compte. Sans compte, leur SDK la garde dans le navigateur et l'envoie à la première connexion.
+- **Le jeu attend le SDK jusqu'à 20 s** au lieu de 4 : l'ouvrir sans la partie du joueur lui ferait croire qu'elle est perdue. Leur script
+  se télécharge dès l'ouverture de la page, en même temps que le jeu.
+- **Un invité qui se connecte en cours de jeu** retrouve la partie de son compte : le jeu se recharge, mais jamais pendant une fuite ni
+  sur un résultat. Le SDK met les données du compte à la place de celles de l'invité sans prévenir. Avant chaque écriture, le jeu
+  vérifie donc que la partie présente est bien celle qu'il connaît : sinon il n'écrit rien. Un compte neuf reçoit la partie de
+  l'invité ; un compte qui en avait une la garde, et seule la fuite en cours de l'invité est perdue.
+- **Événements espacés** : leur SDK ignore « départ » ou « pause » répété en moins d'une seconde. Le dernier état part un peu plus tard,
+  au lieu d'être perdu.
+- **Avancement** : le palier sur 50, en pour cent. Le numéro du contrat, la voiture et le nombre de réussites accompagnent les avis des
+  joueurs, sans rien de personnel.
+- **Ni verrou de site ni bannière.** Le code source est public : un verrou ne protégerait rien. Les bannières sont facultatives et
+  coûtent des images par seconde.
+- **Vignettes et aperçus** : la vignette est la première image de la vidéo d'aperçu, sans retouche, titre ajouté. Comme pour les autres
+  vidéos, les caméras et les situations sont mises en scène, les images viennent du moteur du jeu.
+- **Passages de roue refermés** (toutes versions) : ils s'arrêtaient à mi-hauteur, et la route se voyait à travers la voiture quand ses
+  roues braquaient. Ils descendent maintenant jusqu'au bas de caisse, sur les 10 voitures, la police et la circulation.
+- **Radio de la police** : « à vive allure » a été retiré d'un message qui pouvait désigner une voiture à l'arrêt (toutes versions).
