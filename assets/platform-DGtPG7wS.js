@@ -1,0 +1,1 @@
+var e={openWait:4,cloudWait:20,adWait:8,adMax:180,eventGap:1.1,pokiPill:{percent:38,px:0}},t={firstWin:1,firstReward:2,rewardRest:2,repairWear:.12};export{e as n,t};
